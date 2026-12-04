@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Platform,
   Pressable,
@@ -14,6 +13,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import {
@@ -35,6 +35,7 @@ export default function NotesHomeScreen() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [noteToDelete, setNoteToDelete] = useState<Note | null>(null);
 
   const loadNotes = useCallback(
     async (query: string) => {
@@ -82,26 +83,15 @@ export default function NotesHomeScreen() {
   };
 
   const handleDeleteNote = (note: Note) => {
-    const titleLabel = note.title.trim() || 'Untitled Note';
-    if (Platform.OS === 'web') {
-      deleteNote(db, note.id).then(() => loadNotes(searchQuery));
-      return;
-    }
-    Alert.alert(
-      'Delete Note',
-      `Are you sure you want to delete "${titleLabel}"?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            await deleteNote(db, note.id);
-            await loadNotes(searchQuery);
-          },
-        },
-      ]
-    );
+    setNoteToDelete(note);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!noteToDelete) return;
+    const targetId = noteToDelete.id;
+    setNoteToDelete(null);
+    await deleteNote(db, targetId);
+    await loadNotes(searchQuery);
   };
 
   const renderNoteCard = ({ item }: { item: Note }) => {
@@ -340,6 +330,14 @@ export default function NotesHomeScreen() {
       >
         <Ionicons name="add" size={28} color={colors.accentText} />
       </Pressable>
+
+      <ConfirmDeleteModal
+        visible={noteToDelete !== null}
+        noteTitle={noteToDelete?.title}
+        colors={colors}
+        onCancel={() => setNoteToDelete(null)}
+        onConfirm={handleConfirmDelete}
+      />
     </SafeAreaView>
   );
 }

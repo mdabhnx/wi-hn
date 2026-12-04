@@ -8,7 +8,6 @@ import React, {
 } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -25,6 +24,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
+import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
 import { EditorToolbar } from '@/components/editor/EditorToolbar';
 import { RichBlockRow } from '@/components/editor/RichBlockRow';
 import { TypographySheet } from '@/components/editor/TypographySheet';
@@ -86,6 +86,7 @@ export default function NoteEditorScreen() {
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
   const [typographyOpen, setTypographyOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   const inputRefs = useRef<Record<string, ComponentRef<typeof TextInput> | null>>({});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -223,24 +224,17 @@ export default function NoteEditorScreen() {
   };
 
   const handleDelete = () => {
-    const performDelete = async () => {
-      isDeletingRef.current = true;
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-      }
-      await deleteNote(db, noteId);
-      router.back();
-    };
+    setDeleteModalOpen(true);
+  };
 
-    if (Platform.OS === 'web') {
-      performDelete();
-      return;
+  const handleConfirmDelete = async () => {
+    setDeleteModalOpen(false);
+    isDeletingRef.current = true;
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
     }
-
-    Alert.alert('Delete Note', 'This note will be permanently deleted.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: performDelete },
-    ]);
+    await deleteNote(db, noteId);
+    router.back();
   };
 
   const handleBlockChangeText = useCallback(
@@ -703,6 +697,14 @@ export default function NoteEditorScreen() {
         onChangeColorTag={(colorTag) =>
           commitDraft((prev) => ({ ...prev, colorTag }), false)
         }
+      />
+
+      <ConfirmDeleteModal
+        visible={deleteModalOpen}
+        noteTitle={draft.title}
+        colors={colors}
+        onCancel={() => setDeleteModalOpen(false)}
+        onConfirm={handleConfirmDelete}
       />
     </SafeAreaView>
   );
