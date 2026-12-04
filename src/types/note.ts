@@ -13,7 +13,7 @@ export type BlockType =
 
 export type TextAlign = 'left' | 'center' | 'right';
 
-export type NoteColorTag = 'none' | 'amber' | 'sage' | 'sky' | 'rose' | 'violet';
+export type NoteColorTag = 'none' | 'teal' | 'green' | 'mint' | 'sky' | 'violet';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 

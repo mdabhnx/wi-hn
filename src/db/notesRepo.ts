@@ -18,9 +18,15 @@ function mapRowToNote(row: NoteRow): Note {
     ? (row.font_family as FontFamilyId)
     : 'system';
 
-  const validTags: NoteColorTag[] = ['none', 'amber', 'sage', 'sky', 'rose', 'violet'];
-  const colorTag: NoteColorTag = validTags.includes(row.color_tag as NoteColorTag)
-    ? (row.color_tag as NoteColorTag)
+  const validTags: NoteColorTag[] = ['none', 'teal', 'green', 'mint', 'sky', 'violet'];
+  const normalizedTag =
+    row.color_tag === 'amber'
+      ? 'teal'
+      : row.color_tag === 'sage'
+        ? 'green'
+        : row.color_tag;
+  const colorTag: NoteColorTag = validTags.includes(normalizedTag as NoteColorTag)
+    ? (normalizedTag as NoteColorTag)
     : 'none';
 
   return {

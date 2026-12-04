@@ -35,22 +35,22 @@ const THEME_OPTIONS: {
     mode: 'light',
     label: 'Light',
     icon: 'sunny-outline',
-    previewBg: '#F7F5F0',
-    previewLine: '#1A1917',
+    previewBg: '#F2F8F6',
+    previewLine: '#0D9488',
   },
   {
     mode: 'dark',
     label: 'Dark',
     icon: 'moon-outline',
-    previewBg: '#171920',
-    previewLine: '#F4F3EF',
+    previewBg: '#111E1B',
+    previewLine: '#14B8A6',
   },
   {
     mode: 'system',
     label: 'System',
     icon: 'phone-portrait-outline',
-    previewBg: '#8A8680',
-    previewLine: '#FFFFFF',
+    previewBg: '#46635C',
+    previewLine: '#ECF7F4',
   },
 ];
 

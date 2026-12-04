@@ -122,7 +122,7 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
         'system',
         17,
         1,
-        'amber',
+        'teal',
         now,
         now
       );
