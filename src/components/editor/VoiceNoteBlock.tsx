@@ -4,11 +4,9 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type GestureResponderEvent,
   type LayoutChangeEvent,
-  type TextStyle,
 } from 'react-native';
 import {
   AudioModule,
@@ -32,39 +30,48 @@ const RECORDING_OPTIONS: RecordingOptions = {
   isMeteringEnabled: true,
 };
 
+const BAR_COUNT = 26;
+
 const DEFAULT_WAVEFORM = [
-  0.28, 0.45, 0.72, 0.54, 0.88, 0.62, 0.4, 0.76, 0.92, 0.58, 0.44, 0.82, 0.66,
-  0.38, 0.7, 0.86, 0.52, 0.42, 0.74, 0.6, 0.34, 0.68, 0.8, 0.48, 0.36, 0.64,
-  0.5, 0.32,
+  0.28, 0.42, 0.62, 0.48, 0.78, 0.9, 0.68, 0.44, 0.56, 0.82, 0.94, 0.72, 0.5,
+  0.38, 0.66, 0.86, 0.96, 0.76, 0.54, 0.4, 0.68, 0.84, 0.6, 0.44, 0.52, 0.34,
 ];
 
 function normalizeMetering(db?: number): number {
-  if (db === undefined || Number.isNaN(db)) return 0.35;
-  const clamped = Math.max(-55, Math.min(-5, db));
-  return Number((0.18 + ((clamped + 55) / 50) * 0.82).toFixed(2));
+  if (db === undefined || Number.isNaN(db)) return 0.28;
+  const clamped = Math.max(-52, Math.min(-8, db));
+  return Number((0.24 + ((clamped + 52) / 44) * 0.76).toFixed(2));
 }
 
-function downsampleBars(samples: number[], targetCount = 28): number[] {
+function smoothAndDownsample(samples: number[], targetCount = BAR_COUNT): number[] {
   if (samples.length === 0) return DEFAULT_WAVEFORM;
+
+  const bucketed: number[] = [];
   if (samples.length <= targetCount) {
-    const padded = [...samples];
-    while (padded.length < targetCount) {
-      padded.push(samples[padded.length % samples.length] ?? 0.35);
+    for (let i = 0; i < targetCount; i += 1) {
+      const idx = Math.floor((i / targetCount) * samples.length);
+      bucketed.push(samples[idx] ?? 0.3);
     }
-    return padded;
-  }
-  const bucketSize = samples.length / targetCount;
-  const result: number[] = [];
-  for (let i = 0; i < targetCount; i += 1) {
-    const start = Math.floor(i * bucketSize);
-    const end = Math.max(start + 1, Math.floor((i + 1) * bucketSize));
-    let sum = 0;
-    for (let j = start; j < end; j += 1) {
-      sum += samples[j] ?? 0.35;
+  } else {
+    const bucketSize = samples.length / targetCount;
+    for (let i = 0; i < targetCount; i += 1) {
+      const start = Math.floor(i * bucketSize);
+      const end = Math.max(start + 1, Math.floor((i + 1) * bucketSize));
+      let sum = 0;
+      for (let j = start; j < end; j += 1) {
+        sum += samples[j] ?? 0.3;
+      }
+      bucketed.push(sum / (end - start));
     }
-    result.push(Number((sum / (end - start)).toFixed(2)));
   }
-  return result;
+
+  // Gentle 3-tap smoothing so bars look organic rather than spiky
+  return bucketed.map((val, idx, arr) => {
+    const prev = arr[idx - 1] ?? val;
+    const next = arr[idx + 1] ?? val;
+    const smoothed = prev * 0.22 + val * 0.56 + next * 0.22;
+    return Number(Math.max(0.24, Math.min(1, smoothed)).toFixed(2));
+  });
 }
 
 interface VoiceNoteBlockProps {
@@ -86,7 +93,6 @@ export function VoiceNoteBlock({
   colors,
   onFocus,
   onSaveAudio,
-  onUpdateLabel,
   onDelete,
 }: VoiceNoteBlockProps) {
   if (block.audioUri) {
@@ -96,7 +102,6 @@ export function VoiceNoteBlock({
         audioUri={block.audioUri}
         colors={colors}
         onFocus={onFocus}
-        onUpdateLabel={onUpdateLabel}
         onDelete={onDelete}
       />
     );
@@ -137,11 +142,12 @@ function VoiceNoteRecorder({
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [liveBars, setLiveBars] = useState<number[]>(() =>
-    Array.from({ length: 24 }, () => 0.22)
+    Array.from({ length: BAR_COUNT }, () => 0.26)
   );
   const [isSaving, setIsSaving] = useState(false);
 
   const samplesRef = useRef<number[]>([]);
+  const smoothedLevelRef = useRef(0.28);
   const startedOnceRef = useRef(false);
   const isRecordingRef = useRef(false);
 
@@ -151,10 +157,12 @@ function VoiceNoteRecorder({
 
     const timer = setInterval(() => {
       const current = audioRecorder.getStatus();
-      const level = normalizeMetering(current.metering);
-      samplesRef.current.push(level);
-      setLiveBars((prev) => [...prev.slice(1), level]);
-    }, 120);
+      const raw = normalizeMetering(current.metering);
+      const smoothed = smoothedLevelRef.current * 0.45 + raw * 0.55;
+      smoothedLevelRef.current = smoothed;
+      samplesRef.current.push(smoothed);
+      setLiveBars((prev) => [...prev.slice(1), smoothed]);
+    }, 110);
 
     return () => clearInterval(timer);
   }, [audioRecorder, recorderState.isRecording]);
@@ -226,7 +234,7 @@ function VoiceNoteRecorder({
           block.id,
           uri,
           durationMs,
-          downsampleBars(samplesRef.current, 28)
+          smoothAndDownsample(samplesRef.current, BAR_COUNT)
         );
       } else {
         setErrorMsg('No audio file was captured.');
@@ -255,145 +263,122 @@ function VoiceNoteRecorder({
     <Pressable
       onPress={() => onFocus(block.id)}
       style={[
-        styles.card,
-        {
-          backgroundColor: colors.quoteBg,
-          borderColor: recorderState.isRecording
-            ? colors.accent
-            : colors.border,
-        },
+        styles.capsule,
+        { backgroundColor: colors.quoteBg },
       ]}
     >
-      <View style={styles.recTopRow}>
-        <View style={styles.recStatusLeft}>
-          <View
-            style={[
-              styles.statusDot,
-              {
-                backgroundColor: recorderState.isRecording
-                  ? colors.danger
-                  : colors.accent,
-              },
-            ]}
-          />
-          <Text style={[styles.recLabel, { color: colors.text }]}>
-            {recorderState.isRecording
-              ? 'Recording voice note'
-              : permissionDenied
-                ? 'Microphone permission needed'
-                : 'Voice note'}
-          </Text>
-        </View>
-
-        <Text style={[styles.timerText, { color: colors.accent }]}>
-          {formatDurationMs(recorderState.durationMillis)}
-        </Text>
-      </View>
-
-      {errorMsg ? (
-        <Text style={[styles.errorText, { color: colors.danger }]}>
-          {errorMsg}
-        </Text>
-      ) : null}
-
-      <View style={styles.liveWaveRow}>
-        {liveBars.map((bar, idx) => (
-          <View
-            key={idx}
-            style={[
-              styles.waveBar,
-              {
-                height: Math.max(6, Math.round(bar * 30)),
-                backgroundColor: recorderState.isRecording
-                  ? colors.quoteBar
-                  : colors.border,
-              },
-            ]}
-          />
-        ))}
-      </View>
-
-      <View style={styles.recActions}>
+      <View style={styles.mainRow}>
         <Pressable
-          onPress={handleCancel}
-          style={[
-            styles.recBtnSecondary,
+          onPress={recorderState.isRecording ? handleStopAndSave : startRecording}
+          disabled={isSaving}
+          accessibilityLabel={
+            recorderState.isRecording ? 'Stop and save voice note' : 'Start recording'
+          }
+          style={({ pressed }) => [
+            styles.circleBtn,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: recorderState.isRecording
+                ? colors.danger
+                : colors.accent,
+              opacity: pressed ? 0.85 : 1,
             },
           ]}
         >
-          <Ionicons name="trash-outline" size={16} color={colors.danger} />
-          <Text style={[styles.recBtnText, { color: colors.danger }]}>
-            Discard
-          </Text>
+          <Ionicons
+            name={recorderState.isRecording ? 'stop' : 'mic'}
+            size={18}
+            color="#FFFFFF"
+          />
         </Pressable>
+
+        <View style={styles.waveContainer}>
+          {liveBars.map((bar, idx) => (
+            <View
+              key={idx}
+              style={[
+                styles.waveBar,
+                {
+                  height: Math.max(6, Math.round(bar * 28)),
+                  backgroundColor: recorderState.isRecording
+                    ? colors.quoteBar
+                    : colors.textMuted,
+                  opacity: recorderState.isRecording ? 1 : 0.4,
+                },
+              ]}
+            />
+          ))}
+        </View>
+
+        <Text style={[styles.timeText, { color: colors.accent }]}>
+          {formatDurationMs(recorderState.durationMillis)}
+        </Text>
 
         {recorderState.isRecording ? (
           <Pressable
             onPress={handleStopAndSave}
             disabled={isSaving}
-            style={[
-              styles.recBtnPrimary,
-              { backgroundColor: colors.accent },
-            ]}
+            style={[styles.savePill, { backgroundColor: colors.accent }]}
+            accessibilityLabel="Save recording"
           >
-            <Ionicons name="stop" size={16} color={colors.accentText} />
-            <Text style={[styles.recBtnText, { color: colors.accentText }]}>
-              {isSaving ? 'Saving...' : 'Stop & Save'}
+            <Text style={[styles.savePillText, { color: colors.accentText }]}>
+              Save
             </Text>
           </Pressable>
-        ) : (
-          <Pressable
-            onPress={startRecording}
-            style={[
-              styles.recBtnPrimary,
-              { backgroundColor: colors.accent },
-            ]}
-          >
-            <Ionicons name="mic" size={16} color={colors.accentText} />
-            <Text style={[styles.recBtnText, { color: colors.accentText }]}>
-              {permissionDenied ? 'Grant & Record' : 'Start Recording'}
-            </Text>
-          </Pressable>
-        )}
+        ) : null}
+
+        <Pressable
+          onPress={handleCancel}
+          hitSlop={8}
+          accessibilityLabel="Discard voice note"
+          style={styles.deleteBtn}
+        >
+          <Ionicons name="close" size={18} color={colors.textMuted} />
+        </Pressable>
       </View>
+
+      {permissionDenied || errorMsg ? (
+        <Text style={[styles.subHint, { color: colors.danger }]}>
+          {permissionDenied
+            ? 'Microphone permission denied. Tap the mic to retry.'
+            : errorMsg}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
-
-const PLAYBACK_RATES = [1, 1.5, 2] as const;
 
 function VoiceNotePlayer({
   block,
   audioUri,
   colors,
   onFocus,
-  onUpdateLabel,
   onDelete,
 }: {
   block: NoteBlock;
   audioUri: string;
   colors: ThemeColors;
   onFocus: (id: string) => void;
-  onUpdateLabel: (id: string, label: string) => void;
   onDelete: (id: string) => void;
 }) {
   const player = useAudioPlayer(audioUri, { updateInterval: 100 });
   const status = useAudioPlayerStatus(player);
-  const [rateIndex, setRateIndex] = useState(0);
   const [waveWidth, setWaveWidth] = useState(0);
 
   const totalSeconds =
     status.duration > 0
       ? status.duration
       : (block.audioDurationMs ?? 0) / 1000;
-  const currentSeconds = Math.min(status.currentTime, totalSeconds || status.currentTime);
+  const currentSeconds = Math.min(
+    status.currentTime,
+    totalSeconds || status.currentTime
+  );
   const progress =
-    totalSeconds > 0 ? Math.min(1, Math.max(0, currentSeconds / totalSeconds)) : 0;
+    totalSeconds > 0
+      ? Math.min(1, Math.max(0, currentSeconds / totalSeconds))
+      : 0;
 
-  const bars = block.waveform?.length ? block.waveform : DEFAULT_WAVEFORM;
+  const rawBars = block.waveform?.length ? block.waveform : DEFAULT_WAVEFORM;
+  const bars = smoothAndDownsample(rawBars, BAR_COUNT);
 
   const handleTogglePlay = async () => {
     onFocus(block.id);
@@ -420,12 +405,6 @@ function VoiceNotePlayer({
     player.play();
   };
 
-  const handleCycleSpeed = () => {
-    const nextIdx = (rateIndex + 1) % PLAYBACK_RATES.length;
-    setRateIndex(nextIdx);
-    player.setPlaybackRate(PLAYBACK_RATES[nextIdx]);
-  };
-
   const handleWaveformPress = async (e: GestureResponderEvent) => {
     if (waveWidth <= 0 || totalSeconds <= 0) return;
     const x = Math.max(0, Math.min(waveWidth, e.nativeEvent.locationX));
@@ -437,24 +416,24 @@ function VoiceNotePlayer({
     setWaveWidth(e.nativeEvent.layout.width);
   };
 
+  const activeTimeDisplay = status.playing
+    ? formatDurationMs(currentSeconds * 1000)
+    : formatDurationMs(totalSeconds * 1000);
+
   return (
     <Pressable
       onPress={() => onFocus(block.id)}
       style={[
-        styles.card,
-        {
-          backgroundColor: colors.surface,
-          borderColor: status.playing ? colors.accent : colors.border,
-          shadowColor: colors.shadowColor,
-        },
+        styles.capsule,
+        { backgroundColor: colors.surfaceSecondary },
       ]}
     >
-      <View style={styles.playerMainRow}>
+      <View style={styles.mainRow}>
         <Pressable
           onPress={handleTogglePlay}
           accessibilityLabel={status.playing ? 'Pause voice note' : 'Play voice note'}
           style={({ pressed }) => [
-            styles.playBtn,
+            styles.circleBtn,
             {
               backgroundColor: colors.accent,
               opacity: pressed ? 0.85 : 1,
@@ -463,228 +442,111 @@ function VoiceNotePlayer({
         >
           <Ionicons
             name={status.playing ? 'pause' : 'play'}
-            size={20}
+            size={19}
             color={colors.accentText}
             style={status.playing ? undefined : { marginLeft: 2 }}
           />
         </Pressable>
 
-        <View style={styles.playerCenter}>
-          <View style={styles.playerHeaderRow}>
-            <View style={styles.labelWrap}>
-              <Ionicons name="mic-outline" size={14} color={colors.accent} />
-              <TextInput
-                value={block.text}
-                onFocus={() => onFocus(block.id)}
-                onChangeText={(txt) => onUpdateLabel(block.id, txt)}
-                placeholder="Voice Note"
-                placeholderTextColor={colors.textSecondary}
+        <Pressable
+          onPress={handleWaveformPress}
+          onLayout={onWaveLayout}
+          style={styles.waveContainer}
+        >
+          {bars.map((bar, idx) => {
+            const barProgress = (idx + 0.5) / bars.length;
+            const isPlayed =
+              status.playing || currentSeconds > 0
+                ? barProgress <= progress
+                : false;
+            return (
+              <View
+                key={idx}
                 style={[
-                  styles.labelInput,
-                  { color: colors.text },
-                  Platform.OS === 'web' && ({ outlineWidth: 0 } as unknown as TextStyle),
+                  styles.waveBar,
+                  {
+                    height: Math.max(6, Math.round(bar * 28)),
+                    backgroundColor: isPlayed
+                      ? colors.accent
+                      : colors.textMuted,
+                    opacity: isPlayed ? 1 : 0.45,
+                  },
                 ]}
               />
-            </View>
+            );
+          })}
+        </Pressable>
 
-            <Text style={[styles.durationText, { color: colors.textSecondary }]}>
-              {formatDurationMs(currentSeconds * 1000)} /{' '}
-              {formatDurationMs(totalSeconds * 1000)}
-            </Text>
-          </View>
+        <Text style={[styles.timeText, { color: colors.textSecondary }]}>
+          {activeTimeDisplay}
+        </Text>
 
-          <Pressable
-            onPress={handleWaveformPress}
-            onLayout={onWaveLayout}
-            style={styles.wavePressable}
-          >
-            {bars.map((bar, idx) => {
-              const barProgress = (idx + 0.5) / bars.length;
-              const isPlayed = barProgress <= progress;
-              return (
-                <View
-                  key={idx}
-                  style={[
-                    styles.waveBar,
-                    {
-                      height: Math.max(6, Math.round(bar * 26)),
-                      backgroundColor: isPlayed
-                        ? colors.quoteBar
-                        : colors.border,
-                    },
-                  ]}
-                />
-              );
-            })}
-          </Pressable>
-        </View>
-
-        <View style={styles.playerRightActions}>
-          <Pressable
-            onPress={handleCycleSpeed}
-            style={[
-              styles.speedBadge,
-              {
-                backgroundColor: colors.surfaceSecondary,
-                borderColor: colors.border,
-              },
-            ]}
-            accessibilityLabel="Change playback speed"
-          >
-            <Text style={[styles.speedText, { color: colors.text }]}>
-              {PLAYBACK_RATES[rateIndex]}x
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => onDelete(block.id)}
-            hitSlop={8}
-            accessibilityLabel="Delete voice note"
-          >
-            <Ionicons name="trash-outline" size={17} color={colors.textMuted} />
-          </Pressable>
-        </View>
+        <Pressable
+          onPress={() => onDelete(block.id)}
+          hitSlop={8}
+          accessibilityLabel="Delete voice note"
+          style={styles.deleteBtn}
+        >
+          <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+        </Pressable>
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 12,
+  capsule: {
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     marginVertical: 6,
+  },
+  mainRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
   },
-  recTopRow: {
+  circleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waveContainer: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  recStatusLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  statusDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  recLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  timerText: {
-    fontSize: 15,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  errorText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  liveWaveRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    height: 34,
-    gap: 3,
+    height: 30,
   },
   waveBar: {
-    flex: 1,
-    borderRadius: 2,
-    minWidth: 2,
+    width: 3,
+    borderRadius: 999,
   },
-  recActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  recBtnSecondary: {
-    flex: 1,
-    height: 38,
-    borderRadius: 11,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  recBtnPrimary: {
-    flex: 1.4,
-    height: 38,
-    borderRadius: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  recBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  playerMainRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  playBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  playerCenter: {
-    flex: 1,
-    gap: 6,
-  },
-  playerHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  labelWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  labelInput: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    paddingVertical: 0,
-  },
-  durationText: {
-    fontSize: 11,
+  timeText: {
+    fontSize: 12,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
+    minWidth: 34,
+    textAlign: 'right',
   },
-  wavePressable: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 28,
-    gap: 2.5,
+  savePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
   },
-  playerRightActions: {
-    alignItems: 'center',
-    gap: 8,
-  },
-  speedBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  speedText: {
-    fontSize: 11,
+  savePillText: {
+    fontSize: 12,
     fontWeight: '700',
+  },
+  deleteBtn: {
+    padding: 2,
+  },
+  subHint: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginTop: 6,
+    marginLeft: 4,
   },
 });
