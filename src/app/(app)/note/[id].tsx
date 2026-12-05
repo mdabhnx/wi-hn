@@ -44,6 +44,7 @@ import type {
   NoteColorTag,
   TextAlign,
 } from '@/types/note';
+import { deleteAudioFileSafely } from '@/utils/audioFiles';
 import {
   blocksToPlainText,
   countWords,
@@ -72,6 +73,13 @@ function computeNumberedIndices(blocks: NoteBlock[]): number[] {
     }
   }
   return result;
+}
+
+function sanitizeBlocksForStorage(blocks: NoteBlock[]): NoteBlock[] {
+  const cleaned = blocks
+    .filter((b) => !(b.type === 'audio' && !b.audioUri))
+    .map(({ autoRecord: _ignored, ...rest }) => rest);
+  return cleaned.length > 0 ? cleaned : [createEmptyBlock()];
 }
 
 export default function NoteEditorScreen() {
@@ -128,7 +136,7 @@ export default function NoteEditorScreen() {
       if (!data || !Number.isFinite(noteId) || isDeletingRef.current) return;
       await updateNote(db, noteId, {
         title: data.title,
-        blocks: data.blocks,
+        blocks: sanitizeBlocksForStorage(data.blocks),
         fontFamily: data.fontFamily,
         fontSize: data.fontSize,
         isPinned: data.isPinned,
@@ -148,7 +156,7 @@ export default function NoteEditorScreen() {
       if (latestDraftRef.current && !isDeletingRef.current) {
         updateNote(db, noteId, {
           title: latestDraftRef.current.title,
-          blocks: latestDraftRef.current.blocks,
+          blocks: sanitizeBlocksForStorage(latestDraftRef.current.blocks),
           fontFamily: latestDraftRef.current.fontFamily,
           fontSize: latestDraftRef.current.fontSize,
           isPinned: latestDraftRef.current.isPinned,
@@ -395,7 +403,13 @@ export default function NoteEditorScreen() {
   const handleToggleStyle = (
     key: 'bold' | 'italic' | 'underline' | 'strikethrough' | 'highlight'
   ) => {
-    if (!activeBlock || activeBlock.type === 'divider') return;
+    if (
+      !activeBlock ||
+      activeBlock.type === 'divider' ||
+      activeBlock.type === 'audio'
+    ) {
+      return;
+    }
     const isHeading = activeBlock.type === 'h1' || activeBlock.type === 'h2';
     const currentValue =
       key === 'bold' && activeBlock.bold === undefined
@@ -411,7 +425,13 @@ export default function NoteEditorScreen() {
   };
 
   const handleToggleBlockType = (targetType: BlockType) => {
-    if (!activeBlock) return;
+    if (
+      !activeBlock ||
+      activeBlock.type === 'divider' ||
+      activeBlock.type === 'audio'
+    ) {
+      return;
+    }
     const nextType: BlockType =
       activeBlock.type === targetType ? 'paragraph' : targetType;
     commitDraft((prev) => ({
@@ -429,7 +449,13 @@ export default function NoteEditorScreen() {
   };
 
   const handleCycleAlign = () => {
-    if (!activeBlock || activeBlock.type === 'divider') return;
+    if (
+      !activeBlock ||
+      activeBlock.type === 'divider' ||
+      activeBlock.type === 'audio'
+    ) {
+      return;
+    }
     const order: TextAlign[] = ['left', 'center', 'right'];
     const current = activeBlock.align ?? 'left';
     const next = order[(order.indexOf(current) + 1) % order.length];
@@ -440,6 +466,103 @@ export default function NoteEditorScreen() {
       ),
     }));
   };
+
+  const handleInsertVoiceNote = () => {
+    const voiceBlock = createEmptyBlock({
+      type: 'audio',
+      text: '',
+      autoRecord: true,
+    });
+
+    commitDraft((prev) => {
+      const idx = activeBlock
+        ? prev.blocks.findIndex((b) => b.id === activeBlock.id)
+        : prev.blocks.length - 1;
+      const targetIdx = idx === -1 ? prev.blocks.length - 1 : idx;
+      const current = prev.blocks[targetIdx];
+      const nextBlocks = [...prev.blocks];
+
+      const replaceEmptyParagraph =
+        current &&
+        current.type === 'paragraph' &&
+        current.text.trim().length === 0;
+
+      if (replaceEmptyParagraph) {
+        nextBlocks.splice(targetIdx, 1, voiceBlock);
+        const after = nextBlocks[targetIdx + 1];
+        if (!after || after.type === 'audio' || after.type === 'divider') {
+          nextBlocks.splice(targetIdx + 1, 0, createEmptyBlock());
+        }
+      } else {
+        const insertAt = targetIdx + 1;
+        nextBlocks.splice(insertAt, 0, voiceBlock);
+        const after = nextBlocks[insertAt + 1];
+        if (!after || after.type === 'audio' || after.type === 'divider') {
+          nextBlocks.splice(insertAt + 1, 0, createEmptyBlock());
+        }
+      }
+
+      return { ...prev, blocks: nextBlocks };
+    }, false);
+
+    setActiveBlockId(voiceBlock.id);
+  };
+
+  const handleSaveAudio = useCallback(
+    (
+      blockId: string,
+      uri: string,
+      durationMs: number,
+      waveform: number[]
+    ) => {
+      commitDraft((prev) => ({
+        ...prev,
+        blocks: prev.blocks.map((b) =>
+          b.id === blockId
+            ? {
+                ...b,
+                audioUri: uri,
+                audioDurationMs: durationMs,
+                waveform,
+                autoRecord: false,
+              }
+            : b
+        ),
+      }));
+    },
+    [commitDraft]
+  );
+
+  const handleUpdateAudioLabel = useCallback(
+    (blockId: string, label: string) => {
+      commitDraft((prev) => ({
+        ...prev,
+        blocks: prev.blocks.map((b) =>
+          b.id === blockId ? { ...b, text: label } : b
+        ),
+      }));
+    },
+    [commitDraft]
+  );
+
+  const handleDeleteAudio = useCallback(
+    (blockId: string) => {
+      const target = latestDraftRef.current?.blocks.find(
+        (b) => b.id === blockId
+      );
+      if (target?.audioUri) {
+        deleteAudioFileSafely(target.audioUri);
+      }
+      commitDraft((prev) => {
+        const filtered = prev.blocks.filter((b) => b.id !== blockId);
+        return {
+          ...prev,
+          blocks: filtered.length > 0 ? filtered : [createEmptyBlock()],
+        };
+      });
+    },
+    [commitDraft]
+  );
 
   const handleInsertDivider = () => {
     const newPara = createEmptyBlock();
@@ -459,7 +582,13 @@ export default function NoteEditorScreen() {
   };
 
   const handleClearFormatting = () => {
-    if (!activeBlock) return;
+    if (
+      !activeBlock ||
+      activeBlock.type === 'divider' ||
+      activeBlock.type === 'audio'
+    ) {
+      return;
+    }
     commitDraft((prev) => ({
       ...prev,
       blocks: prev.blocks.map((b) =>
@@ -477,7 +606,7 @@ export default function NoteEditorScreen() {
   const handleCanvasTap = () => {
     if (!draft) return;
     const last = draft.blocks[draft.blocks.length - 1];
-    if (!last || last.type === 'divider') {
+    if (!last || last.type === 'divider' || last.type === 'audio') {
       const added = createEmptyBlock();
       commitDraft((prev) => ({
         ...prev,
@@ -632,6 +761,9 @@ export default function NoteEditorScreen() {
                 onKeyPress={handleBlockKeyPress}
                 onToggleCheck={handleToggleCheck}
                 onDeleteDivider={handleDeleteDivider}
+                onSaveAudio={handleSaveAudio}
+                onUpdateAudioLabel={handleUpdateAudioLabel}
+                onDeleteAudio={handleDeleteAudio}
               />
             ))}
           </View>
@@ -646,6 +778,7 @@ export default function NoteEditorScreen() {
           activeBlock={activeBlock}
           colors={colors}
           onOpenTypography={() => setTypographyOpen(true)}
+          onInsertVoiceNote={handleInsertVoiceNote}
           onToggleStyle={handleToggleStyle}
           onToggleBlockType={handleToggleBlockType}
           onCycleAlign={handleCycleAlign}

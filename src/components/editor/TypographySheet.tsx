@@ -50,7 +50,11 @@ export function TypographySheet({
 }: TypographySheetProps) {
   const [scope, setScope] = useState<'note' | 'block'>('note');
 
-  const canTargetBlock = Boolean(activeBlock && activeBlock.type !== 'divider');
+  const canTargetBlock = Boolean(
+    activeBlock &&
+      activeBlock.type !== 'divider' &&
+      activeBlock.type !== 'audio'
+  );
   const effectiveScope = canTargetBlock ? scope : 'note';
 
   const currentFont: FontFamilyId =

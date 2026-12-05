@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { VoiceNoteBlock } from '@/components/editor/VoiceNoteBlock';
 import type { ThemeColors } from '@/theme/colors';
 import { resolveFontStyle } from '@/theme/fonts';
 import type { FontFamilyId, NoteBlock } from '@/types/note';
@@ -32,6 +33,14 @@ interface RichBlockRowProps {
   ) => void;
   onToggleCheck: (id: string) => void;
   onDeleteDivider: (id: string) => void;
+  onSaveAudio: (
+    id: string,
+    uri: string,
+    durationMs: number,
+    waveform: number[]
+  ) => void;
+  onUpdateAudioLabel: (id: string, label: string) => void;
+  onDeleteAudio: (id: string) => void;
 }
 
 export function RichBlockRow({
@@ -48,7 +57,23 @@ export function RichBlockRow({
   onKeyPress,
   onToggleCheck,
   onDeleteDivider,
+  onSaveAudio,
+  onUpdateAudioLabel,
+  onDeleteAudio,
 }: RichBlockRowProps) {
+  if (block.type === 'audio') {
+    return (
+      <VoiceNoteBlock
+        block={block}
+        colors={colors}
+        onFocus={onFocus}
+        onSaveAudio={onSaveAudio}
+        onUpdateLabel={onUpdateAudioLabel}
+        onDelete={onDeleteAudio}
+      />
+    );
+  }
+
   if (block.type === 'divider') {
     return (
       <Pressable

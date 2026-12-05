@@ -6,6 +6,7 @@ import type {
   NoteColorTag,
   NoteRow,
 } from '@/types/note';
+import { deleteAudioFileSafely } from '@/utils/audioFiles';
 import {
   blocksToPlainText,
   createEmptyBlock,
@@ -166,6 +167,14 @@ export async function updateNote(
 }
 
 export async function deleteNote(db: SQLiteDatabase, id: number): Promise<void> {
+  const existing = await getNoteById(db, id);
+  if (existing) {
+    for (const block of existing.blocks) {
+      if (block.type === 'audio' && block.audioUri) {
+        deleteAudioFileSafely(block.audioUri);
+      }
+    }
+  }
   await db.runAsync('DELETE FROM notes WHERE id = ?', id);
 }
 

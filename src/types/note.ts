@@ -9,7 +9,8 @@ export type BlockType =
   | 'numbered'
   | 'checklist'
   | 'code'
-  | 'divider';
+  | 'divider'
+  | 'audio';
 
 export type TextAlign = 'left' | 'center' | 'right';
 
@@ -30,6 +31,10 @@ export interface NoteBlock {
   fontSize?: number;
   align?: TextAlign;
   highlight?: boolean;
+  audioUri?: string;
+  audioDurationMs?: number;
+  waveform?: number[];
+  autoRecord?: boolean;
 }
 
 export interface Note {

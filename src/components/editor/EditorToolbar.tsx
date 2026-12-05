@@ -17,6 +17,7 @@ interface EditorToolbarProps {
   activeBlock: NoteBlock | null;
   colors: ThemeColors;
   onOpenTypography: () => void;
+  onInsertVoiceNote: () => void;
   onToggleStyle: (
     key: 'bold' | 'italic' | 'underline' | 'strikethrough' | 'highlight'
   ) => void;
@@ -30,6 +31,7 @@ export function EditorToolbar({
   activeBlock,
   colors,
   onOpenTypography,
+  onInsertVoiceNote,
   onToggleStyle,
   onToggleBlockType,
   onCycleAlign,
@@ -89,6 +91,25 @@ export function EditorToolbar({
           accessibilityLabel="Fonts and size"
         >
           <Text style={[styles.aaText, { color: colors.accent }]}>Aa</Text>
+        </Pressable>
+
+        {/* Insert Voice Note */}
+        <Pressable
+          onPress={() => tap(onInsertVoiceNote)}
+          style={[
+            styles.toolBtnWide,
+            styles.voiceBtn,
+            {
+              backgroundColor: colors.quoteBg,
+              borderColor: colors.quoteBar,
+            },
+          ]}
+          accessibilityLabel="Insert voice note"
+        >
+          <Ionicons name="mic-outline" size={16} color={colors.accent} />
+          <Text style={[styles.voiceBtnText, { color: colors.accent }]}>
+            Voice
+          </Text>
         </Pressable>
 
         <View style={[styles.sep, { backgroundColor: colors.border }]} />
@@ -318,6 +339,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  voiceBtn: {
+    flexDirection: 'row',
+    gap: 4,
+    paddingHorizontal: 10,
+  },
+  voiceBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   aaText: {
     fontSize: 15,

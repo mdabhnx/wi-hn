@@ -30,6 +30,13 @@ export function parseBlocksJson(raw: string): NoteBlock[] {
   return [createEmptyBlock()];
 }
 
+export function formatDurationMs(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
 export function blocksToPlainText(blocks: NoteBlock[]): string {
   const lines: string[] = [];
   let numberedIndex = 0;
@@ -38,6 +45,16 @@ export function blocksToPlainText(blocks: NoteBlock[]): string {
     if (block.type === 'divider') {
       numberedIndex = 0;
       lines.push('---');
+      continue;
+    }
+
+    if (block.type === 'audio') {
+      numberedIndex = 0;
+      const dur = block.audioDurationMs
+        ? ` · ${formatDurationMs(block.audioDurationMs)}`
+        : '';
+      const label = block.text.trim() ? `${block.text.trim()}` : 'Voice Note';
+      lines.push(`[${label}${dur}]`);
       continue;
     }
 
@@ -73,7 +90,12 @@ export function blocksToPlainText(blocks: NoteBlock[]): string {
 }
 
 export function countWords(title: string, blocks: NoteBlock[]): { words: number; chars: number } {
-  const textParts = [title, ...blocks.filter((b) => b.type !== 'divider').map((b) => b.text)];
+  const textParts = [
+    title,
+    ...blocks
+      .filter((b) => b.type !== 'divider' && b.type !== 'audio')
+      .map((b) => b.text),
+  ];
   const combined = textParts.join(' ').trim();
   const words = combined ? combined.split(/\s+/).filter(Boolean).length : 0;
   const chars = textParts.join('').length;

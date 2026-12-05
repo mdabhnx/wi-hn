@@ -100,6 +100,9 @@ export default function NotesHomeScreen() {
     const previewFont = resolveFontStyle(item.fontFamily, false, false);
     const hasTitle = item.title.trim().length > 0;
     const hasBody = item.plainText.trim().length > 0;
+    const voiceCount = item.blocks.filter(
+      (b) => b.type === 'audio' && Boolean(b.audioUri)
+    ).length;
 
     return (
       <Pressable
@@ -178,15 +181,30 @@ export default function NotesHomeScreen() {
             <Text style={[styles.metaText, { color: colors.textMuted }]}>
               {formatRelativeTime(item.updatedAt)}
             </Text>
-            <View
-              style={[
-                styles.fontPill,
-                { backgroundColor: colors.surfaceSecondary },
-              ]}
-            >
-              <Text style={[styles.fontPillText, { color: colors.textSecondary }]}>
-                {getFontLabel(item.fontFamily)} · {item.fontSize}pt
-              </Text>
+            <View style={styles.footerBadges}>
+              {voiceCount > 0 ? (
+                <View
+                  style={[
+                    styles.voiceBadge,
+                    { backgroundColor: colors.accentSoft },
+                  ]}
+                >
+                  <Ionicons name="mic" size={11} color={colors.accent} />
+                  <Text style={[styles.voiceBadgeText, { color: colors.accent }]}>
+                    {voiceCount}
+                  </Text>
+                </View>
+              ) : null}
+              <View
+                style={[
+                  styles.fontPill,
+                  { backgroundColor: colors.surfaceSecondary },
+                ]}
+              >
+                <Text style={[styles.fontPillText, { color: colors.textSecondary }]}>
+                  {getFontLabel(item.fontFamily)} · {item.fontSize}pt
+                </Text>
+              </View>
             </View>
           </View>
         </View>
@@ -455,6 +473,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
+  },
+  footerBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  voiceBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  voiceBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   fontPillText: {
     fontSize: 11,
