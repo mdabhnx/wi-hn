@@ -40,6 +40,14 @@
           "microphonePermission": "Allow Wihn Notes to record voice notes inside your notes."
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Wihn Notes to access your photo library to attach images to notes.",
+          "cameraPermission": "Allow Wihn Notes to use your camera to take photos for your notes.",
+          "microphonePermission": false
+        }
+      ],
       "expo-asset"
     ],
     "experiments": {
