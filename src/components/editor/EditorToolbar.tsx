@@ -18,6 +18,7 @@ interface EditorToolbarProps {
   colors: ThemeColors;
   onOpenTypography: () => void;
   onInsertVoiceNote: () => void;
+  onInsertImage: () => void;
   onToggleStyle: (
     key: 'bold' | 'italic' | 'underline' | 'strikethrough' | 'highlight'
   ) => void;
@@ -32,6 +33,7 @@ export function EditorToolbar({
   colors,
   onOpenTypography,
   onInsertVoiceNote,
+  onInsertImage,
   onToggleStyle,
   onToggleBlockType,
   onCycleAlign,
@@ -109,6 +111,25 @@ export function EditorToolbar({
           <Ionicons name="mic-outline" size={16} color={colors.accent} />
           <Text style={[styles.voiceBtnText, { color: colors.accent }]}>
             Voice
+          </Text>
+        </Pressable>
+
+        {/* Insert Image */}
+        <Pressable
+          onPress={() => tap(onInsertImage)}
+          style={[
+            styles.toolBtnWide,
+            styles.voiceBtn,
+            {
+              backgroundColor: colors.quoteBg,
+              borderColor: colors.quoteBar,
+            },
+          ]}
+          accessibilityLabel="Add or take photo"
+        >
+          <Ionicons name="image-outline" size={16} color={colors.accent} />
+          <Text style={[styles.voiceBtnText, { color: colors.accent }]}>
+            Photo
           </Text>
         </Pressable>
 

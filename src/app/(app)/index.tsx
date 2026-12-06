@@ -103,6 +103,9 @@ export default function NotesHomeScreen() {
     const voiceCount = item.blocks.filter(
       (b) => b.type === 'audio' && Boolean(b.audioUri)
     ).length;
+    const imageCount = item.blocks.filter(
+      (b) => b.type === 'image' && Boolean(b.imageUri)
+    ).length;
 
     return (
       <Pressable
@@ -182,6 +185,19 @@ export default function NotesHomeScreen() {
               {formatRelativeTime(item.updatedAt)}
             </Text>
             <View style={styles.footerBadges}>
+              {imageCount > 0 ? (
+                <View
+                  style={[
+                    styles.voiceBadge,
+                    { backgroundColor: colors.accentSoft },
+                  ]}
+                >
+                  <Ionicons name="image" size={11} color={colors.accent} />
+                  <Text style={[styles.voiceBadgeText, { color: colors.accent }]}>
+                    {imageCount}
+                  </Text>
+                </View>
+              ) : null}
               {voiceCount > 0 ? (
                 <View
                   style={[

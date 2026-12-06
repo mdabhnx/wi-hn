@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { ImageBlock } from '@/components/editor/ImageBlock';
 import { VoiceNoteBlock } from '@/components/editor/VoiceNoteBlock';
 import type { ThemeColors } from '@/theme/colors';
 import { resolveFontStyle } from '@/theme/fonts';
@@ -41,6 +42,8 @@ interface RichBlockRowProps {
   ) => void;
   onUpdateAudioLabel: (id: string, label: string) => void;
   onDeleteAudio: (id: string) => void;
+  onUpdateImageCaption: (id: string, caption: string) => void;
+  onDeleteImage: (id: string) => void;
 }
 
 export function RichBlockRow({
@@ -60,6 +63,8 @@ export function RichBlockRow({
   onSaveAudio,
   onUpdateAudioLabel,
   onDeleteAudio,
+  onUpdateImageCaption,
+  onDeleteImage,
 }: RichBlockRowProps) {
   if (block.type === 'audio') {
     return (
@@ -70,6 +75,18 @@ export function RichBlockRow({
         onSaveAudio={onSaveAudio}
         onUpdateLabel={onUpdateAudioLabel}
         onDelete={onDeleteAudio}
+      />
+    );
+  }
+
+  if (block.type === 'image') {
+    return (
+      <ImageBlock
+        block={block}
+        colors={colors}
+        onFocus={onFocus}
+        onUpdateCaption={onUpdateImageCaption}
+        onDelete={onDeleteImage}
       />
     );
   }

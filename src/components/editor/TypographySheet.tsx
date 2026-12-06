@@ -53,7 +53,8 @@ export function TypographySheet({
   const canTargetBlock = Boolean(
     activeBlock &&
       activeBlock.type !== 'divider' &&
-      activeBlock.type !== 'audio'
+      activeBlock.type !== 'audio' &&
+      activeBlock.type !== 'image'
   );
   const effectiveScope = canTargetBlock ? scope : 'note';
 

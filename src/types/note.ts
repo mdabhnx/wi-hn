@@ -10,7 +10,8 @@ export type BlockType =
   | 'checklist'
   | 'code'
   | 'divider'
-  | 'audio';
+  | 'audio'
+  | 'image';
 
 export type TextAlign = 'left' | 'center' | 'right';
 
@@ -35,6 +36,9 @@ export interface NoteBlock {
   audioDurationMs?: number;
   waveform?: number[];
   autoRecord?: boolean;
+  imageUri?: string;
+  imageWidth?: number;
+  imageHeight?: number;
 }
 
 export interface Note {

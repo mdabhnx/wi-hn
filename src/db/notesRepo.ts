@@ -173,6 +173,9 @@ export async function deleteNote(db: SQLiteDatabase, id: number): Promise<void> 
       if (block.type === 'audio' && block.audioUri) {
         deleteAudioFileSafely(block.audioUri);
       }
+      if (block.type === 'image' && block.imageUri) {
+        deleteAudioFileSafely(block.imageUri);
+      }
     }
   }
   await db.runAsync('DELETE FROM notes WHERE id = ?', id);

@@ -26,6 +26,10 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
 import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
 import { EditorToolbar } from '@/components/editor/EditorToolbar';
+import {
+  ImagePickerSheet,
+  type PickedImageAsset,
+} from '@/components/editor/ImagePickerSheet';
 import { RichBlockRow } from '@/components/editor/RichBlockRow';
 import { TypographySheet } from '@/components/editor/TypographySheet';
 import { useTheme } from '@/context/ThemeContext';
@@ -82,6 +86,49 @@ function sanitizeBlocksForStorage(blocks: NoteBlock[]): NoteBlock[] {
   return cleaned.length > 0 ? cleaned : [createEmptyBlock()];
 }
 
+function isMediaOrDivider(block?: NoteBlock): boolean {
+  return (
+    !block ||
+    block.type === 'divider' ||
+    block.type === 'audio' ||
+    block.type === 'image'
+  );
+}
+
+function insertInlineBlocks(
+  blocks: NoteBlock[],
+  activeId: string | null,
+  toInsert: NoteBlock[]
+): { nextBlocks: NoteBlock[]; trailingParagraphId: string | null } {
+  const idx = activeId ? blocks.findIndex((b) => b.id === activeId) : blocks.length - 1;
+  const targetIdx = idx === -1 ? blocks.length - 1 : idx;
+  const current = blocks[targetIdx];
+  const nextBlocks = [...blocks];
+
+  const replaceEmptyParagraph =
+    current && current.type === 'paragraph' && current.text.trim().length === 0;
+
+  let insertEndIndex: number;
+  if (replaceEmptyParagraph) {
+    nextBlocks.splice(targetIdx, 1, ...toInsert);
+    insertEndIndex = targetIdx + toInsert.length - 1;
+  } else {
+    const insertAt = targetIdx + 1;
+    nextBlocks.splice(insertAt, 0, ...toInsert);
+    insertEndIndex = insertAt + toInsert.length - 1;
+  }
+
+  let trailingParagraphId: string | null = null;
+  const after = nextBlocks[insertEndIndex + 1];
+  if (isMediaOrDivider(after)) {
+    const trailing = createEmptyBlock();
+    nextBlocks.splice(insertEndIndex + 1, 0, trailing);
+    trailingParagraphId = trailing.id;
+  }
+
+  return { nextBlocks, trailingParagraphId };
+}
+
 export default function NoteEditorScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const noteId = Number(id);
@@ -94,6 +141,7 @@ export default function NoteEditorScreen() {
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
   const [typographyOpen, setTypographyOpen] = useState(false);
+  const [imagePickerOpen, setImagePickerOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   const inputRefs = useRef<Record<string, ComponentRef<typeof TextInput> | null>>({});
@@ -403,11 +451,7 @@ export default function NoteEditorScreen() {
   const handleToggleStyle = (
     key: 'bold' | 'italic' | 'underline' | 'strikethrough' | 'highlight'
   ) => {
-    if (
-      !activeBlock ||
-      activeBlock.type === 'divider' ||
-      activeBlock.type === 'audio'
-    ) {
+    if (!activeBlock || isMediaOrDivider(activeBlock)) {
       return;
     }
     const isHeading = activeBlock.type === 'h1' || activeBlock.type === 'h2';
@@ -425,11 +469,7 @@ export default function NoteEditorScreen() {
   };
 
   const handleToggleBlockType = (targetType: BlockType) => {
-    if (
-      !activeBlock ||
-      activeBlock.type === 'divider' ||
-      activeBlock.type === 'audio'
-    ) {
+    if (!activeBlock || isMediaOrDivider(activeBlock)) {
       return;
     }
     const nextType: BlockType =
@@ -449,11 +489,7 @@ export default function NoteEditorScreen() {
   };
 
   const handleCycleAlign = () => {
-    if (
-      !activeBlock ||
-      activeBlock.type === 'divider' ||
-      activeBlock.type === 'audio'
-    ) {
+    if (!activeBlock || isMediaOrDivider(activeBlock)) {
       return;
     }
     const order: TextAlign[] = ['left', 'center', 'right'];
@@ -475,38 +511,80 @@ export default function NoteEditorScreen() {
     });
 
     commitDraft((prev) => {
-      const idx = activeBlock
-        ? prev.blocks.findIndex((b) => b.id === activeBlock.id)
-        : prev.blocks.length - 1;
-      const targetIdx = idx === -1 ? prev.blocks.length - 1 : idx;
-      const current = prev.blocks[targetIdx];
-      const nextBlocks = [...prev.blocks];
-
-      const replaceEmptyParagraph =
-        current &&
-        current.type === 'paragraph' &&
-        current.text.trim().length === 0;
-
-      if (replaceEmptyParagraph) {
-        nextBlocks.splice(targetIdx, 1, voiceBlock);
-        const after = nextBlocks[targetIdx + 1];
-        if (!after || after.type === 'audio' || after.type === 'divider') {
-          nextBlocks.splice(targetIdx + 1, 0, createEmptyBlock());
-        }
-      } else {
-        const insertAt = targetIdx + 1;
-        nextBlocks.splice(insertAt, 0, voiceBlock);
-        const after = nextBlocks[insertAt + 1];
-        if (!after || after.type === 'audio' || after.type === 'divider') {
-          nextBlocks.splice(insertAt + 1, 0, createEmptyBlock());
-        }
-      }
-
+      const { nextBlocks } = insertInlineBlocks(
+        prev.blocks,
+        activeBlock?.id ?? null,
+        [voiceBlock]
+      );
       return { ...prev, blocks: nextBlocks };
     }, false);
 
     setActiveBlockId(voiceBlock.id);
   };
+
+  const handleImagesPicked = useCallback(
+    (images: PickedImageAsset[]) => {
+      if (images.length === 0) return;
+      const imageBlocks = images.map((img) =>
+        createEmptyBlock({
+          type: 'image',
+          text: '',
+          imageUri: img.uri,
+          imageWidth: img.width,
+          imageHeight: img.height,
+        })
+      );
+
+      let nextFocusId: string | null = null;
+      commitDraft((prev) => {
+        const { nextBlocks, trailingParagraphId } = insertInlineBlocks(
+          prev.blocks,
+          activeBlock?.id ?? null,
+          imageBlocks
+        );
+        nextFocusId = trailingParagraphId;
+        return { ...prev, blocks: nextBlocks };
+      });
+
+      if (nextFocusId) {
+        focusBlock(nextFocusId);
+      } else {
+        setActiveBlockId(imageBlocks[imageBlocks.length - 1].id);
+      }
+    },
+    [activeBlock?.id, commitDraft, focusBlock]
+  );
+
+  const handleUpdateImageCaption = useCallback(
+    (blockId: string, caption: string) => {
+      commitDraft((prev) => ({
+        ...prev,
+        blocks: prev.blocks.map((b) =>
+          b.id === blockId ? { ...b, text: caption } : b
+        ),
+      }));
+    },
+    [commitDraft]
+  );
+
+  const handleDeleteImage = useCallback(
+    (blockId: string) => {
+      const target = latestDraftRef.current?.blocks.find(
+        (b) => b.id === blockId
+      );
+      if (target?.imageUri) {
+        deleteAudioFileSafely(target.imageUri);
+      }
+      commitDraft((prev) => {
+        const filtered = prev.blocks.filter((b) => b.id !== blockId);
+        return {
+          ...prev,
+          blocks: filtered.length > 0 ? filtered : [createEmptyBlock()],
+        };
+      });
+    },
+    [commitDraft]
+  );
 
   const handleSaveAudio = useCallback(
     (
@@ -582,11 +660,7 @@ export default function NoteEditorScreen() {
   };
 
   const handleClearFormatting = () => {
-    if (
-      !activeBlock ||
-      activeBlock.type === 'divider' ||
-      activeBlock.type === 'audio'
-    ) {
+    if (!activeBlock || isMediaOrDivider(activeBlock)) {
       return;
     }
     commitDraft((prev) => ({
@@ -606,7 +680,7 @@ export default function NoteEditorScreen() {
   const handleCanvasTap = () => {
     if (!draft) return;
     const last = draft.blocks[draft.blocks.length - 1];
-    if (!last || last.type === 'divider' || last.type === 'audio') {
+    if (isMediaOrDivider(last)) {
       const added = createEmptyBlock();
       commitDraft((prev) => ({
         ...prev,
@@ -764,6 +838,8 @@ export default function NoteEditorScreen() {
                 onSaveAudio={handleSaveAudio}
                 onUpdateAudioLabel={handleUpdateAudioLabel}
                 onDeleteAudio={handleDeleteAudio}
+                onUpdateImageCaption={handleUpdateImageCaption}
+                onDeleteImage={handleDeleteImage}
               />
             ))}
           </View>
@@ -779,6 +855,7 @@ export default function NoteEditorScreen() {
           colors={colors}
           onOpenTypography={() => setTypographyOpen(true)}
           onInsertVoiceNote={handleInsertVoiceNote}
+          onInsertImage={() => setImagePickerOpen(true)}
           onToggleStyle={handleToggleStyle}
           onToggleBlockType={handleToggleBlockType}
           onCycleAlign={handleCycleAlign}
@@ -830,6 +907,13 @@ export default function NoteEditorScreen() {
         onChangeColorTag={(colorTag) =>
           commitDraft((prev) => ({ ...prev, colorTag }), false)
         }
+      />
+
+      <ImagePickerSheet
+        visible={imagePickerOpen}
+        colors={colors}
+        onClose={() => setImagePickerOpen(false)}
+        onImagesPicked={handleImagesPicked}
       />
 
       <ConfirmDeleteModal

@@ -58,6 +58,13 @@ export function blocksToPlainText(blocks: NoteBlock[]): string {
       continue;
     }
 
+    if (block.type === 'image') {
+      numberedIndex = 0;
+      const caption = block.text.trim();
+      lines.push(caption ? `[Photo: ${caption}]` : '[Photo]');
+      continue;
+    }
+
     if (block.type === 'numbered') {
       numberedIndex += 1;
     } else {
@@ -93,7 +100,9 @@ export function countWords(title: string, blocks: NoteBlock[]): { words: number;
   const textParts = [
     title,
     ...blocks
-      .filter((b) => b.type !== 'divider' && b.type !== 'audio')
+      .filter(
+        (b) => b.type !== 'divider' && b.type !== 'audio' && b.type !== 'image'
+      )
       .map((b) => b.text),
   ];
   const combined = textParts.join(' ').trim();
