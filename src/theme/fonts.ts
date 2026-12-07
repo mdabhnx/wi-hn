@@ -39,7 +39,31 @@ export const FONT_OPTIONS: FontOption[] = [
     description: 'Expressive handwritten script',
     previewFamily: 'Caveat_400Regular',
   },
+  {
+    id: 'lexend-deca',
+    label: 'Lexend Deca',
+    description: 'Readable geometric sans for effortless scanning',
+    previewFamily: 'LexendDeca_400Regular',
+  },
+  {
+    id: 'livvic',
+    label: 'Livvic',
+    description: 'Friendly rounded humanist sans',
+    previewFamily: 'Livvic_400Regular',
+  },
 ];
+
+export const VALID_FONT_IDS: readonly FontFamilyId[] = FONT_OPTIONS.map(
+  (font) => font.id
+);
+
+export function normalizeFontFamily(
+  value: string | null | undefined
+): FontFamilyId {
+  return VALID_FONT_IDS.includes(value as FontFamilyId)
+    ? (value as FontFamilyId)
+    : 'system';
+}
 
 export const FONT_SIZE_PRESETS = [
   { label: 'S', value: 14 },
@@ -94,6 +118,22 @@ export function resolveFontStyle(
       return {
         fontFamily: bold ? 'Caveat_700Bold' : 'Caveat_400Regular',
         ...(italic ? { fontStyle: 'italic' as const } : {}),
+      };
+    case 'lexend-deca':
+      return {
+        fontFamily: bold ? 'LexendDeca_700Bold' : 'LexendDeca_400Regular',
+        ...(italic ? { fontStyle: 'italic' as const } : {}),
+      };
+    case 'livvic':
+      return {
+        fontFamily:
+          bold && italic
+            ? 'Livvic_700Bold_Italic'
+            : bold
+              ? 'Livvic_700Bold'
+              : italic
+                ? 'Livvic_400Regular_Italic'
+                : 'Livvic_400Regular',
       };
     case 'system':
     default:

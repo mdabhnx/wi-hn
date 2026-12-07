@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -140,6 +141,7 @@ function VoiceNoteRecorder({
   const recorderState = useAudioRecorderState(audioRecorder, 120);
 
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [permissionBlocked, setPermissionBlocked] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [liveBars, setLiveBars] = useState<number[]>(() =>
     Array.from({ length: BAR_COUNT }, () => 0.26)
@@ -170,10 +172,17 @@ function VoiceNoteRecorder({
   const startRecording = useCallback(async () => {
     setErrorMsg(null);
     setPermissionDenied(false);
+    setPermissionBlocked(false);
     try {
-      const status = await AudioModule.requestRecordingPermissionsAsync();
+      const existing = await AudioModule.getRecordingPermissionsAsync();
+      const status = existing.granted
+        ? existing
+        : existing.canAskAgain
+          ? await AudioModule.requestRecordingPermissionsAsync()
+          : existing;
       if (!status.granted) {
         setPermissionDenied(true);
+        setPermissionBlocked(!status.canAskAgain);
         return;
       }
 
@@ -337,11 +346,27 @@ function VoiceNoteRecorder({
       </View>
 
       {permissionDenied || errorMsg ? (
-        <Text style={[styles.subHint, { color: colors.danger }]}>
-          {permissionDenied
-            ? 'Microphone permission denied. Tap the mic to retry.'
-            : errorMsg}
-        </Text>
+        <View style={styles.hintRow}>
+          <Text style={[styles.subHint, { color: colors.danger }]}>
+            {permissionDenied
+              ? permissionBlocked
+                ? 'Microphone access is disabled in system settings.'
+                : 'Microphone permission denied. Tap the mic to retry.'
+              : errorMsg}
+          </Text>
+          {permissionDenied && permissionBlocked && Platform.OS !== 'web' ? (
+            <Pressable
+              onPress={() => {
+                Linking.openSettings().catch(() => {});
+              }}
+              hitSlop={8}
+            >
+              <Text style={[styles.settingsLink, { color: colors.accent }]}>
+                Open Settings
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </Pressable>
   );
@@ -543,10 +568,21 @@ const styles = StyleSheet.create({
   deleteBtn: {
     padding: 2,
   },
+  hintRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+    marginLeft: 4,
+  },
   subHint: {
     fontSize: 12,
     fontWeight: '500',
-    marginTop: 6,
-    marginLeft: 4,
+  },
+  settingsLink: {
+    fontSize: 12,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
 });

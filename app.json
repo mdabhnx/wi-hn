@@ -14,7 +14,7 @@
       "package": "com.wihn.wihnnotes",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#E5F0EC",
+        "backgroundColor": "#0D9488",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -47,7 +47,7 @@
         {
           "photosPermission": "Allow Wihn Notes to access your photo library to attach images to notes.",
           "cameraPermission": "Allow Wihn Notes to use your camera to take photos for your notes.",
-          "microphonePermission": false
+          "microphonePermission": "Allow Wihn Notes to record voice notes inside your notes."
         }
       ],
       "expo-asset"

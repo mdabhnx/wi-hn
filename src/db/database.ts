@@ -26,7 +26,7 @@ const WELCOME_BLOCKS: NoteBlock[] = [
   {
     id: 'welcome_4',
     type: 'bullet',
-    text: 'Switch fonts between Default, Inter, Lora Serif, JetBrains Mono, and Handwritten.',
+    text: 'Switch fonts between Default, Inter, Lora, Mono, Hand, Lexend Deca, and Livvic.',
   },
   {
     id: 'welcome_5',

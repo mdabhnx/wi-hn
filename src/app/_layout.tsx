@@ -24,6 +24,16 @@ import {
   JetBrainsMono_700Bold_Italic,
 } from '@expo-google-fonts/jetbrains-mono';
 import { Caveat_400Regular, Caveat_700Bold } from '@expo-google-fonts/caveat';
+import {
+  LexendDeca_400Regular,
+  LexendDeca_700Bold,
+} from '@expo-google-fonts/lexend-deca';
+import {
+  Livvic_400Regular,
+  Livvic_400Regular_Italic,
+  Livvic_700Bold,
+  Livvic_700Bold_Italic,
+} from '@expo-google-fonts/livvic';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ThemeProvider, useTheme } from '@/context/ThemeContext';
 import { DATABASE_NAME, migrateDbIfNeeded } from '@/db/database';
@@ -92,6 +102,12 @@ export default function RootLayout() {
     JetBrainsMono_700Bold_Italic,
     Caveat_400Regular,
     Caveat_700Bold,
+    LexendDeca_400Regular,
+    LexendDeca_700Bold,
+    Livvic_400Regular,
+    Livvic_400Regular_Italic,
+    Livvic_700Bold,
+    Livvic_700Bold_Italic,
   });
 
   if (!fontsLoaded && !fontError) {

@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { normalizeFontFamily } from '@/theme/fonts';
 import type {
   FontFamilyId,
   Note,
@@ -14,10 +15,7 @@ import {
 } from '@/utils/blocks';
 
 function mapRowToNote(row: NoteRow): Note {
-  const validFonts: FontFamilyId[] = ['system', 'inter', 'lora', 'mono', 'caveat'];
-  const fontFamily: FontFamilyId = validFonts.includes(row.font_family as FontFamilyId)
-    ? (row.font_family as FontFamilyId)
-    : 'system';
+  const fontFamily = normalizeFontFamily(row.font_family);
 
   const validTags: NoteColorTag[] = ['none', 'teal', 'green', 'mint', 'sky', 'violet'];
   const normalizedTag =

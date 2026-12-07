@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { normalizeFontFamily } from '@/theme/fonts';
 import type { FontFamilyId, ThemeMode } from '@/types/note';
 import { DEFAULT_PASSCODE } from './database';
 
@@ -71,10 +72,7 @@ export async function getEditorDefaults(db: SQLiteDatabase): Promise<{
   const fontRaw = await getSetting(db, 'default_font_family');
   const sizeRaw = await getSetting(db, 'default_font_size');
 
-  const validFonts: FontFamilyId[] = ['system', 'inter', 'lora', 'mono', 'caveat'];
-  const fontFamily: FontFamilyId = validFonts.includes(fontRaw as FontFamilyId)
-    ? (fontRaw as FontFamilyId)
-    : 'system';
+  const fontFamily = normalizeFontFamily(fontRaw);
 
   const parsedSize = Number(sizeRaw);
   const fontSize =

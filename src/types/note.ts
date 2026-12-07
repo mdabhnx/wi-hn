@@ -1,4 +1,11 @@
-export type FontFamilyId = 'system' | 'inter' | 'lora' | 'mono' | 'caveat';
+export type FontFamilyId =
+  | 'system'
+  | 'inter'
+  | 'lora'
+  | 'mono'
+  | 'caveat'
+  | 'lexend-deca'
+  | 'livvic';
 
 export type BlockType =
   | 'paragraph'
