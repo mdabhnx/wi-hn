@@ -35,7 +35,6 @@ export default function LockScreen() {
     isPasscodeEnabled,
     needsPasscodeSetup,
     signInWithEmail,
-    signUpWithEmail,
     unlockWithPin,
     setInitialPasscode,
     skipPasscodeSetup,
@@ -43,15 +42,11 @@ export default function LockScreen() {
   const { colors } = useTheme();
 
   const [manualEmailMode, setManualEmailMode] = useState(false);
-  const [authTab, setAuthTab] = useState<'signin' | 'signup'>('signin');
   const [emailInput, setEmailInput] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
-  const [authMessage, setAuthMessage] = useState<{
-    type: 'error' | 'info';
-    text: string;
-  } | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const [pin, setPin] = useState('');
   const [setupFirstPin, setSetupFirstPin] = useState<string | null>(null);
@@ -84,40 +79,16 @@ export default function LockScreen() {
 
   const handleEmailSubmit = async () => {
     if (authBusy) return;
-    setAuthMessage(null);
+    setAuthError(null);
     setAuthBusy(true);
     try {
-      if (authTab === 'signin') {
-        const res = await signInWithEmail(email, password);
-        if (!res.ok) {
-          setAuthMessage({
-            type: 'error',
-            text: res.error ?? 'Unable to sign in.',
-          });
-          return;
-        }
-        setPassword('');
-        setManualEmailMode(false);
-      } else {
-        const res = await signUpWithEmail(email, password);
-        if (!res.ok) {
-          setAuthMessage({
-            type: 'error',
-            text: res.error ?? 'Unable to create account.',
-          });
-          return;
-        }
-        if (res.needsEmailConfirm) {
-          setAuthMessage({
-            type: 'info',
-            text: 'Account created! Check your email to confirm, then sign in.',
-          });
-          setAuthTab('signin');
-          return;
-        }
-        setPassword('');
-        setManualEmailMode(false);
+      const res = await signInWithEmail(email, password);
+      if (!res.ok) {
+        setAuthError(res.error ?? 'Unable to sign in.');
+        return;
       }
+      setPassword('');
+      setManualEmailMode(false);
       if (Platform.OS !== 'web') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       }
@@ -285,44 +256,6 @@ export default function LockScreen() {
                 },
               ]}
             >
-              <View
-                style={[
-                  styles.segmentWrap,
-                  {
-                    backgroundColor: colors.surfaceSecondary,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                {(['signin', 'signup'] as const).map((tab) => {
-                  const selected = authTab === tab;
-                  return (
-                    <Pressable
-                      key={tab}
-                      onPress={() => {
-                        setAuthTab(tab);
-                        setAuthMessage(null);
-                      }}
-                      style={[
-                        styles.segmentBtn,
-                        selected && { backgroundColor: colors.accent },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.segmentText,
-                          {
-                            color: selected ? colors.accentText : colors.textSecondary,
-                          },
-                        ]}
-                      >
-                        {tab === 'signin' ? 'Sign In' : 'Create Account'}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
               <View style={styles.fieldGroup}>
                 <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
                   Email
@@ -365,7 +298,7 @@ export default function LockScreen() {
                   <TextInput
                     value={password}
                     onChangeText={setPassword}
-                    placeholder="At least 6 characters"
+                    placeholder="Enter your password"
                     placeholderTextColor={colors.textMuted}
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
@@ -393,34 +326,18 @@ export default function LockScreen() {
                 </View>
               </View>
 
-              {authMessage ? (
+              {authError ? (
                 <View
                   style={[
                     styles.alertBox,
                     {
-                      backgroundColor:
-                        authMessage.type === 'error'
-                          ? colors.dangerSoft
-                          : colors.accentSoft,
-                      borderColor:
-                        authMessage.type === 'error'
-                          ? colors.danger
-                          : colors.accent,
+                      backgroundColor: colors.dangerSoft,
+                      borderColor: colors.danger,
                     },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.alertText,
-                      {
-                        color:
-                          authMessage.type === 'error'
-                            ? colors.danger
-                            : colors.accent,
-                      },
-                    ]}
-                  >
-                    {authMessage.text}
+                  <Text style={[styles.alertText, { color: colors.danger }]}>
+                    {authError}
                   </Text>
                 </View>
               ) : null}
@@ -440,7 +357,7 @@ export default function LockScreen() {
                   <ActivityIndicator size="small" color={colors.accentText} />
                 ) : (
                   <Text style={[styles.submitBtnText, { color: colors.accentText }]}>
-                    {authTab === 'signin' ? 'Sign In' : 'Create Account'}
+                    Sign In
                   </Text>
                 )}
               </Pressable>
@@ -674,23 +591,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 18,
     gap: 14,
-  },
-  segmentWrap: {
-    flexDirection: 'row',
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 4,
-    gap: 4,
-  },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  segmentText: {
-    fontSize: 14,
-    fontWeight: '600',
   },
   fieldGroup: {
     gap: 6,

@@ -36,10 +36,6 @@ interface AuthContextValue {
     email: string,
     password: string
   ) => Promise<{ ok: boolean; error?: string }>;
-  signUpWithEmail: (
-    email: string,
-    password: string
-  ) => Promise<{ ok: boolean; error?: string; needsEmailConfirm?: boolean }>;
   signOut: () => Promise<void>;
   unlockWithPin: (pin: string) => Promise<boolean>;
   setInitialPasscode: (
@@ -198,44 +194,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [handleAccountSwitchIfNeeded]
   );
 
-  const signUpWithEmail = useCallback(
-    async (email: string, password: string) => {
-      const supabase = getSupabaseClient();
-      if (!supabase) {
-        return { ok: false, error: 'Supabase is not configured.' };
-      }
-      const trimmedEmail = email.trim();
-      if (!trimmedEmail || !password) {
-        return { ok: false, error: 'Enter your email and password.' };
-      }
-      if (password.length < 6) {
-        return { ok: false, error: 'Password must be at least 6 characters.' };
-      }
-
-      const { data, error } = await supabase.auth.signUp({
-        email: trimmedEmail,
-        password,
-      });
-
-      if (error) {
-        return { ok: false, error: error.message };
-      }
-
-      if (!data.session?.user) {
-        return {
-          ok: true,
-          needsEmailConfirm: true,
-        };
-      }
-
-      const pinState = await handleAccountSwitchIfNeeded(data.session.user.id);
-      setSession(data.session);
-      setIsUnlocked(pinState.wasPrompted);
-      return { ok: true, needsEmailConfirm: false };
-    },
-    [handleAccountSwitchIfNeeded]
-  );
-
   const signOut = useCallback(async () => {
     const supabase = getSupabaseClient();
     if (supabase) {
@@ -318,7 +276,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       wasPasscodePrompted,
       needsPasscodeSetup,
       signInWithEmail,
-      signUpWithEmail,
       signOut,
       unlockWithPin,
       setInitialPasscode,
@@ -336,7 +293,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       wasPasscodePrompted,
       needsPasscodeSetup,
       signInWithEmail,
-      signUpWithEmail,
       signOut,
       unlockWithPin,
       setInitialPasscode,
