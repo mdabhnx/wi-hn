@@ -118,7 +118,7 @@ export default function LockScreen() {
             <Ionicons name="lock-closed" size={28} color={colors.accent} />
           </View>
           <Text style={[styles.appName, { color: colors.text }]}>
-            Wihn Notes
+            WI@HN
           </Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             Enter your 6-digit passcode to unlock

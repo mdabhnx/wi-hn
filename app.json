@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "wihn-notes",
-    "slug": "wihn-notes",
+    "name": "wihn",
+    "slug": "wihn",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "wihnnotes",
+    "scheme": "wihn",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon"
@@ -39,15 +39,15 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow Wihn Notes to record voice notes inside your notes."
+          "microphonePermission": "Allow WI@HN to record voice notes inside your notes."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Wihn Notes to access your photo library to attach images to notes.",
-          "cameraPermission": "Allow Wihn Notes to use your camera to take photos for your notes.",
-          "microphonePermission": "Allow Wihn Notes to record voice notes inside your notes."
+          "photosPermission": "Allow WI@HN to access your photo library to attach images to notes.",
+          "cameraPermission": "Allow WI@HN to use your camera to take photos for your notes.",
+          "microphonePermission": "Allow WI@HN to record voice notes inside your notes."
         }
       ],
       "expo-asset"

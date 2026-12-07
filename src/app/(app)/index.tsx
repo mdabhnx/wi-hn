@@ -237,7 +237,7 @@ export default function NotesHomeScreen() {
       <View style={styles.header}>
         <View>
           <Text style={[styles.headerTitle, { color: colors.text }]}>
-            Wihn Notes
+            WI@HN
           </Text>
           <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
             {notes.length} {notes.length === 1 ? 'note' : 'notes'} · Local SQLite

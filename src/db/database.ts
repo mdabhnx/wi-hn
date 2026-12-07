@@ -9,7 +9,7 @@ const WELCOME_BLOCKS: NoteBlock[] = [
   {
     id: 'welcome_1',
     type: 'paragraph',
-    text: 'Welcome to Wihn Notes — your private, offline-first notebook secured with a local PIN and backed by SQLite.',
+    text: 'Welcome to WI@HN — your private, offline-first notebook secured with a local PIN and backed by SQLite.',
   },
   {
     id: 'welcome_2',
@@ -116,7 +116,7 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
       await db.runAsync(
         `INSERT INTO notes (title, blocks_json, plain_text, font_family, font_size, is_pinned, color_tag, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        'Welcome to Wihn Notes',
+        'Welcome to WI@HN',
         JSON.stringify(WELCOME_BLOCKS),
         plainText,
         'system',

@@ -274,7 +274,7 @@ export default function NoteEditorScreen() {
       ? `${draft.title.trim()}\n\n${body}`
       : body;
     await Share.share({
-      title: draft.title.trim() || 'Wihn Note',
+      title: draft.title.trim() || 'WI@HN Note',
       message: content || '(Empty note)',
     });
   };
