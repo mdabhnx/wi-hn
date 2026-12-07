@@ -35,22 +35,27 @@ import {
   Livvic_700Bold_Italic,
 } from '@expo-google-fonts/livvic';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { ReminderAlarmProvider } from '@/context/ReminderAlarmContext';
+import { SyncProvider } from '@/context/SyncContext';
 import { ThemeProvider, useTheme } from '@/context/ThemeContext';
 import { DATABASE_NAME, migrateDbIfNeeded } from '@/db/database';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
-  const { isUnlocked } = useAuth();
+  const { isAuthReady, isUnlocked, needsPasscodeSetup } = useAuth();
   const { colors, isDark, isThemeReady } = useTheme();
 
+  const isAppReady = isThemeReady && isAuthReady;
+  const canAccessApp = isUnlocked && !needsPasscodeSetup;
+
   useEffect(() => {
-    if (isThemeReady) {
+    if (isAppReady) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [isThemeReady]);
+  }, [isAppReady]);
 
-  if (!isThemeReady) {
+  if (!isAppReady) {
     return (
       <View
         style={{
@@ -74,11 +79,11 @@ function RootNavigator() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Protected guard={isUnlocked}>
+        <Stack.Protected guard={canAccessApp}>
           <Stack.Screen name="(app)" />
         </Stack.Protected>
 
-        <Stack.Protected guard={!isUnlocked}>
+        <Stack.Protected guard={!canAccessApp}>
           <Stack.Screen name="lock" />
         </Stack.Protected>
       </Stack>
@@ -121,7 +126,11 @@ export default function RootLayout() {
     >
       <ThemeProvider>
         <AuthProvider>
-          <RootNavigator />
+          <ReminderAlarmProvider>
+            <SyncProvider>
+              <RootNavigator />
+            </SyncProvider>
+          </ReminderAlarmProvider>
         </AuthProvider>
       </ThemeProvider>
     </SQLiteProvider>

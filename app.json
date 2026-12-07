@@ -50,6 +50,17 @@
           "microphonePermission": "Allow WI@HN to record voice notes inside your notes."
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0D9488",
+          "defaultChannel": "todo-reminders",
+          "sounds": [
+            "./assets/sounds/reminder.wav",
+            "./assets/sounds/alarm.wav"
+          ]
+        }
+      ],
       "expo-asset"
     ],
     "experiments": {

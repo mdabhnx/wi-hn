@@ -32,6 +32,7 @@ interface ThemeContextValue {
   defaultFontFamily: FontFamilyId;
   defaultFontSize: number;
   setEditorDefaults: (fontFamily: FontFamilyId, fontSize: number) => Promise<void>;
+  reloadThemeFromDb: () => Promise<void>;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -52,6 +53,16 @@ export function ThemeProvider({ children }: PropsWithChildren) {
     useState<FontFamilyId>('system');
   const [defaultFontSize, setDefaultFontSize] = useState<number>(17);
   const [isThemeReady, setIsThemeReady] = useState(false);
+
+  const reloadThemeFromDb = useCallback(async () => {
+    const [savedMode, editorDefaults] = await Promise.all([
+      getThemeMode(db),
+      getEditorDefaults(db),
+    ]);
+    setThemeModeState(savedMode);
+    setDefaultFontFamily(editorDefaults.fontFamily);
+    setDefaultFontSize(editorDefaults.fontSize);
+  }, [db]);
 
   useEffect(() => {
     let active = true;
@@ -124,6 +135,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
       defaultFontFamily,
       defaultFontSize,
       setEditorDefaults,
+      reloadThemeFromDb,
     }),
     [
       themeMode,
@@ -134,6 +146,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
       defaultFontFamily,
       defaultFontSize,
       setEditorDefaults,
+      reloadThemeFromDb,
     ]
   );
 

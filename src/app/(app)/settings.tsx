@@ -1,10 +1,12 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -15,8 +17,16 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '@/context/AuthContext';
+import { useReminderAlarm } from '@/context/ReminderAlarmContext';
+import { useSync } from '@/context/SyncContext';
 import { useTheme } from '@/context/ThemeContext';
+import { DEFAULT_ESCALATION_DELAY_SEC } from '@/db/database';
 import { getNotesCount } from '@/db/notesRepo';
+import {
+  getReminderPreferences,
+  saveReminderPreferences,
+} from '@/db/settingsRepo';
+import { getTodoCounts } from '@/db/todosRepo';
 import {
   FONT_OPTIONS,
   MAX_FONT_SIZE,
@@ -54,9 +64,39 @@ const THEME_OPTIONS: {
   },
 ];
 
+function formatLastSynced(timestamp: number | null): string {
+  if (!timestamp) return 'Not synced yet';
+  const diffSec = Math.floor((Date.now() - timestamp) / 1000);
+  if (diffSec < 15) return 'Just now';
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  return new Date(timestamp).toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 export default function SettingsScreen() {
   const db = useSQLiteContext();
-  const { lockApp, changePasscode } = useAuth();
+  const {
+    user,
+    hasPasscode,
+    isPasscodeEnabled,
+    lockApp,
+    changePasscode,
+    togglePasscodeEnabled,
+    signOut,
+  } = useAuth();
+  const { triggerTestReminder } = useReminderAlarm();
+  const {
+    isSyncing,
+    lastSyncedAt,
+    pendingCount,
+    syncError,
+    syncVersion,
+    syncNow,
+  } = useSync();
   const {
     colors,
     themeMode,
@@ -67,6 +107,11 @@ export default function SettingsScreen() {
   } = useTheme();
 
   const [notesCount, setNotesCount] = useState(0);
+  const [todoCounts, setTodoCounts] = useState({ active: 0, completed: 0 });
+  const [escalationDelaySec, setEscalationDelaySec] = useState(
+    DEFAULT_ESCALATION_DELAY_SEC
+  );
+  const [alarmSoundEnabled, setAlarmSoundEnabled] = useState(true);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
@@ -74,11 +119,43 @@ export default function SettingsScreen() {
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinSuccess, setPinSuccess] = useState<string | null>(null);
 
+  const loadStatsAndPrefs = useCallback(() => {
+    Promise.all([
+      getNotesCount(db),
+      getTodoCounts(db),
+      getReminderPreferences(db),
+    ]).then(([nCount, tCounts, prefs]) => {
+      setNotesCount(nCount);
+      setTodoCounts({ active: tCounts.active, completed: tCounts.completed });
+      setEscalationDelaySec(prefs.defaultEscalationDelaySec);
+      setAlarmSoundEnabled(prefs.alarmSoundEnabled);
+    });
+  }, [db]);
+
   useFocusEffect(
     useCallback(() => {
-      getNotesCount(db).then(setNotesCount);
-    }, [db])
+      loadStatsAndPrefs();
+    }, [loadStatsAndPrefs])
   );
+
+  useEffect(() => {
+    if (syncVersion > 0) {
+      loadStatsAndPrefs();
+    }
+  }, [loadStatsAndPrefs, syncVersion]);
+
+  const handleSelectEscalationDelay = async (sec: number) => {
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    setEscalationDelaySec(sec);
+    await saveReminderPreferences(db, { defaultEscalationDelaySec: sec });
+  };
+
+  const handleToggleAlarmSound = async (enabled: boolean) => {
+    setAlarmSoundEnabled(enabled);
+    await saveReminderPreferences(db, { alarmSoundEnabled: enabled });
+  };
 
   const handleSelectTheme = async (mode: ThemeMode) => {
     if (Platform.OS !== 'web') {
@@ -116,11 +193,19 @@ export default function SettingsScreen() {
     setPinModalOpen(true);
   };
 
+  const handleTogglePasscode = async (enabled: boolean) => {
+    if (enabled && !hasPasscode) {
+      openPinModal();
+      return;
+    }
+    await togglePasscodeEnabled(enabled);
+  };
+
   const handleSaveNewPin = async () => {
     setPinError(null);
     setPinSuccess(null);
 
-    if (!/^\d{6}$/.test(currentPin)) {
+    if (hasPasscode && !/^\d{6}$/.test(currentPin)) {
       setPinError('Enter your current 6-digit passcode.');
       return;
     }
@@ -142,7 +227,7 @@ export default function SettingsScreen() {
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
-    setPinSuccess('Passcode updated in database.');
+    setPinSuccess('Passcode saved on device.');
     setTimeout(() => {
       setPinModalOpen(false);
     }, 800);
@@ -340,6 +425,232 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        {/* Todo Reminders & Alarm */}
+        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+          TODO REMINDERS & ALARM
+        </Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.cardTitle, { color: colors.text }]}>
+            Default Alarm Escalation Delay
+          </Text>
+          <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
+            Wait time after an in-app reminder before triggering the alarm
+          </Text>
+          <View style={styles.fontChips}>
+            {[
+              { sec: 30, label: '30s' },
+              { sec: 60, label: '1 min' },
+              { sec: 120, label: '2 min' },
+              { sec: 300, label: '5 min' },
+            ].map((opt) => {
+              const selected = escalationDelaySec === opt.sec;
+              return (
+                <Pressable
+                  key={opt.sec}
+                  onPress={() => handleSelectEscalationDelay(opt.sec)}
+                  style={[
+                    styles.fontChip,
+                    {
+                      backgroundColor: selected
+                        ? colors.accentSoft
+                        : colors.surfaceSecondary,
+                      borderColor: selected ? colors.accent : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.fontChipText,
+                      { color: selected ? colors.accent : colors.text },
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
+          <View style={styles.sizeRow}>
+            <View>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                Alarm Sound
+              </Text>
+              <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
+                Play audio tone when reminder escalates
+              </Text>
+            </View>
+            <Switch
+              value={alarmSoundEnabled}
+              onValueChange={handleToggleAlarmSound}
+              trackColor={{ false: colors.border, true: colors.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
+          <Pressable
+            onPress={() => triggerTestReminder()}
+            style={styles.actionRow}
+          >
+            <View style={styles.actionLeft}>
+              <View
+                style={[
+                  styles.rowIcon,
+                  { backgroundColor: colors.accentSoft },
+                ]}
+              >
+                <Ionicons name="alarm-outline" size={18} color={colors.accent} />
+              </View>
+              <View>
+                <Text style={[styles.rowTitle, { color: colors.text }]}>
+                  Test Reminder → Alarm
+                </Text>
+                <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
+                  Fires in 2s, then escalates to alarm in 15s
+                </Text>
+              </View>
+            </View>
+            <Ionicons
+              name="play-outline"
+              size={18}
+              color={colors.accent}
+            />
+          </Pressable>
+        </View>
+
+        {/* Cloud Sync & Account */}
+        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+          CLOUD SYNC & ACCOUNT
+        </Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.statRow}>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>
+              Account
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[styles.statVal, { color: colors.textSecondary, maxWidth: '65%' }]}
+            >
+              {user?.email ?? 'Signed out'}
+            </Text>
+          </View>
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+          <View style={styles.statRow}>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>
+              Last Synced
+            </Text>
+            <Text style={[styles.statVal, { color: colors.textSecondary }]}>
+              {isSyncing ? 'Syncing...' : formatLastSynced(lastSyncedAt)}
+            </Text>
+          </View>
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+          <View style={styles.statRow}>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>
+              Pending Uploads
+            </Text>
+            <Text style={[styles.statVal, { color: colors.textSecondary }]}>
+              {pendingCount}
+            </Text>
+          </View>
+
+          {syncError ? (
+            <Text
+              style={[
+                styles.feedbackText,
+                { color: colors.danger, marginTop: 10 },
+              ]}
+            >
+              {syncError}
+            </Text>
+          ) : null}
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
+          <Pressable
+            onPress={() => syncNow()}
+            disabled={isSyncing}
+            style={styles.actionRow}
+          >
+            <View style={styles.actionLeft}>
+              <View
+                style={[
+                  styles.rowIcon,
+                  { backgroundColor: colors.accentSoft },
+                ]}
+              >
+                <Ionicons
+                  name="cloud-upload-outline"
+                  size={18}
+                  color={colors.accent}
+                />
+              </View>
+              <View>
+                <Text style={[styles.rowTitle, { color: colors.text }]}>
+                  Sync Now
+                </Text>
+                <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
+                  Push local edits & restore cloud changes
+                </Text>
+              </View>
+            </View>
+            {isSyncing ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : (
+              <Ionicons
+                name="refresh-outline"
+                size={18}
+                color={colors.accent}
+              />
+            )}
+          </Pressable>
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
+          <Pressable onPress={() => signOut()} style={styles.actionRow}>
+            <View style={styles.actionLeft}>
+              <View
+                style={[
+                  styles.rowIcon,
+                  { backgroundColor: colors.dangerSoft },
+                ]}
+              >
+                <Ionicons
+                  name="log-out-outline"
+                  size={18}
+                  color={colors.danger}
+                />
+              </View>
+              <View>
+                <Text style={[styles.rowTitle, { color: colors.danger }]}>
+                  Sign Out
+                </Text>
+                <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
+                  Switch account or require email login
+                </Text>
+              </View>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={colors.textMuted}
+            />
+          </Pressable>
+        </View>
+
         {/* Security */}
         <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
           SECURITY & PASSCODE
@@ -350,6 +661,25 @@ export default function SettingsScreen() {
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
+          <View style={styles.sizeRow}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                Unlock with 6-Digit Passcode
+              </Text>
+              <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
+                Fast offline lock screen after signing in
+              </Text>
+            </View>
+            <Switch
+              value={isPasscodeEnabled}
+              onValueChange={handleTogglePasscode}
+              trackColor={{ false: colors.border, true: colors.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
           <Pressable onPress={openPinModal} style={styles.actionRow}>
             <View style={styles.actionLeft}>
               <View
@@ -362,10 +692,10 @@ export default function SettingsScreen() {
               </View>
               <View>
                 <Text style={[styles.rowTitle, { color: colors.text }]}>
-                  Change Passcode
+                  {hasPasscode ? 'Change Passcode' : 'Set 6-Digit Passcode'}
                 </Text>
                 <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
-                  Stored locally in SQLite
+                  Stored locally on this device
                 </Text>
               </View>
             </View>
@@ -397,7 +727,7 @@ export default function SettingsScreen() {
                   Lock App Now
                 </Text>
                 <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
-                  Require passcode immediately
+                  Require passcode or email login
                 </Text>
               </View>
             </View>
@@ -436,6 +766,15 @@ export default function SettingsScreen() {
               {notesCount}
             </Text>
           </View>
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+          <View style={styles.statRow}>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>
+              Todos (Active / Done)
+            </Text>
+            <Text style={[styles.statVal, { color: colors.textSecondary }]}>
+              {todoCounts.active} / {todoCounts.completed}
+            </Text>
+          </View>
         </View>
       </ScrollView>
 
@@ -457,34 +796,38 @@ export default function SettingsScreen() {
             ]}
           >
             <Text style={[styles.modalTitle, { color: colors.text }]}>
-              Change Passcode
+              {hasPasscode ? 'Change Passcode' : 'Set 6-Digit Passcode'}
             </Text>
             <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
-              Enter your current 6-digit PIN and choose a new one.
+              {hasPasscode
+                ? 'Enter your current 6-digit PIN and choose a new one.'
+                : 'Choose a 6-digit PIN for quick local unlock.'}
             </Text>
 
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Current PIN
-              </Text>
-              <TextInput
-                value={currentPin}
-                onChangeText={setCurrentPin}
-                keyboardType="number-pad"
-                secureTextEntry
-                maxLength={6}
-                placeholder="••••••"
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.pinInput,
-                  {
-                    backgroundColor: colors.surfaceSecondary,
-                    borderColor: colors.border,
-                    color: colors.text,
-                  },
-                ]}
-              />
-            </View>
+            {hasPasscode ? (
+              <View style={styles.inputGroup}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  Current PIN
+                </Text>
+                <TextInput
+                  value={currentPin}
+                  onChangeText={setCurrentPin}
+                  keyboardType="number-pad"
+                  secureTextEntry
+                  maxLength={6}
+                  placeholder="••••••"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.pinInput,
+                    {
+                      backgroundColor: colors.surfaceSecondary,
+                      borderColor: colors.border,
+                      color: colors.text,
+                    },
+                  ]}
+                />
+              </View>
+            ) : null}
 
             <View style={styles.inputGroup}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
@@ -608,7 +951,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 40,
+    paddingBottom: 124,
   },
   sectionLabel: {
     fontSize: 12,

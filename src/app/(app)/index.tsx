@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
   Platform,
@@ -14,7 +14,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
-import { useAuth } from '@/context/AuthContext';
+import { useSync } from '@/context/SyncContext';
 import { useTheme } from '@/context/ThemeContext';
 import {
   createNote,
@@ -29,8 +29,8 @@ import { formatRelativeTime } from '@/utils/blocks';
 
 export default function NotesHomeScreen() {
   const db = useSQLiteContext();
-  const { lockApp } = useAuth();
   const { colors, isDark, defaultFontFamily, defaultFontSize } = useTheme();
+  const { syncVersion } = useSync();
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,6 +54,12 @@ export default function NotesHomeScreen() {
       loadNotes(searchQuery);
     }, [loadNotes, searchQuery])
   );
+
+  useEffect(() => {
+    if (syncVersion > 0) {
+      loadNotes(searchQuery);
+    }
+  }, [loadNotes, searchQuery, syncVersion]);
 
   const handleSearchChange = (text: string) => {
     setSearchQuery(text);
@@ -246,33 +252,20 @@ export default function NotesHomeScreen() {
 
         <View style={styles.headerButtons}>
           <Pressable
-            onPress={lockApp}
-            accessibilityLabel="Lock vault"
+            onPress={handleCreateNote}
+            accessibilityLabel="Create new note"
             style={({ pressed }) => [
-              styles.iconBtn,
+              styles.newNoteBtn,
               {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                opacity: pressed ? 0.75 : 1,
+                backgroundColor: colors.accent,
+                opacity: pressed ? 0.85 : 1,
               },
             ]}
           >
-            <Ionicons name="lock-closed-outline" size={20} color={colors.text} />
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push('/settings')}
-            accessibilityLabel="Open settings"
-            style={({ pressed }) => [
-              styles.iconBtn,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                opacity: pressed ? 0.75 : 1,
-              },
-            ]}
-          >
-            <Ionicons name="settings-outline" size={20} color={colors.text} />
+            <Ionicons name="add" size={18} color={colors.accentText} />
+            <Text style={[styles.newNoteBtnText, { color: colors.accentText }]}>
+              New Note
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -349,22 +342,6 @@ export default function NotesHomeScreen() {
         }
       />
 
-      {/* Floating New Note Button */}
-      <Pressable
-        onPress={handleCreateNote}
-        accessibilityLabel="Create new note"
-        style={({ pressed }) => [
-          styles.fab,
-          {
-            backgroundColor: colors.accent,
-            shadowColor: colors.shadowColor,
-            transform: [{ scale: pressed ? 0.94 : 1 }],
-          },
-        ]}
-      >
-        <Ionicons name="add" size={28} color={colors.accentText} />
-      </Pressable>
-
       <ConfirmDeleteModal
         visible={noteToDelete !== null}
         noteTitle={noteToDelete?.title}
@@ -401,13 +378,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
   },
-  iconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    borderWidth: 1,
+  newNoteBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  newNoteBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   searchWrap: {
     paddingHorizontal: 20,
@@ -430,7 +411,7 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: 20,
     paddingTop: 4,
-    paddingBottom: 100,
+    paddingBottom: 124,
     gap: 12,
   },
   emptyListContainer: {
@@ -532,19 +513,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 20,
-  },
-  fab: {
-    position: 'absolute',
-    right: 22,
-    bottom: 26,
-    width: 60,
-    height: 60,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 6,
   },
 });

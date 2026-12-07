@@ -26,6 +26,8 @@ export type NoteColorTag = 'none' | 'teal' | 'green' | 'mint' | 'sky' | 'violet'
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type SyncStatus = 'pending' | 'synced' | 'deleted';
+
 export interface NoteBlock {
   id: string;
   type: BlockType;
@@ -46,10 +48,12 @@ export interface NoteBlock {
   imageUri?: string;
   imageWidth?: number;
   imageHeight?: number;
+  mediaStoragePath?: string;
 }
 
 export interface Note {
   id: number;
+  remoteId: string;
   title: string;
   blocks: NoteBlock[];
   plainText: string;
@@ -59,10 +63,14 @@ export interface Note {
   colorTag: NoteColorTag;
   createdAt: number;
   updatedAt: number;
+  deletedAt: number | null;
+  syncStatus: SyncStatus;
+  lastSyncedAt: number | null;
 }
 
 export interface NoteRow {
   id: number;
+  remote_id: string | null;
   title: string;
   blocks_json: string;
   plain_text: string;
@@ -72,4 +80,7 @@ export interface NoteRow {
   color_tag: string;
   created_at: number;
   updated_at: number;
+  deleted_at: number | null;
+  sync_status: string | null;
+  last_synced_at: number | null;
 }

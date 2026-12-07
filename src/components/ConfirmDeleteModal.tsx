@@ -14,6 +14,7 @@ import type { ThemeColors } from '@/theme/colors';
 interface ConfirmDeleteModalProps {
   visible: boolean;
   noteTitle?: string;
+  itemType?: string;
   colors: ThemeColors;
   onCancel: () => void;
   onConfirm: () => void;
@@ -22,11 +23,12 @@ interface ConfirmDeleteModalProps {
 export function ConfirmDeleteModal({
   visible,
   noteTitle,
+  itemType = 'Note',
   colors,
   onCancel,
   onConfirm,
 }: ConfirmDeleteModalProps) {
-  const displayTitle = noteTitle?.trim() || 'Untitled Note';
+  const displayTitle = noteTitle?.trim() || `Untitled ${itemType}`;
 
   const handleConfirm = () => {
     if (Platform.OS !== 'web') {
@@ -64,7 +66,7 @@ export function ConfirmDeleteModal({
           </View>
 
           <Text style={[styles.title, { color: colors.text }]}>
-            Delete Note?
+            {`Delete ${itemType}?`}
           </Text>
           <Text style={[styles.message, { color: colors.textSecondary }]}>
             {`"${displayTitle}" will be permanently removed from your local database.`}
