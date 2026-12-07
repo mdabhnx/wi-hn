@@ -11,6 +11,8 @@
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.wihn.wihnnotes",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E5F0EC",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
