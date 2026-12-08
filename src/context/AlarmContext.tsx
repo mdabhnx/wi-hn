@@ -33,6 +33,7 @@ import {
   ALARM_ACTION_DISMISS,
   ALARM_ACTION_SNOOZE,
   cancelAlarmNotifications,
+  cleanupStalePresentedAlarmNotifications,
   scheduleAlarmNotifications,
 } from '@/utils/notifications';
 
@@ -194,6 +195,7 @@ export function AlarmProvider({ children }: PropsWithChildren) {
       if (mutated) {
         bumpAlarmsVersion();
       }
+      await cleanupStalePresentedAlarmNotifications(fresh);
     } finally {
       processingRef.current = false;
     }
@@ -208,7 +210,7 @@ export function AlarmProvider({ children }: PropsWithChildren) {
     async (alarmId: number) => {
       const existing = await getAlarmById(db, alarmId);
       if (existing) {
-        await cancelAlarmNotifications(existing.notificationIds);
+        await cancelAlarmNotifications(existing.notificationIds, alarmId);
       }
       if (playingAlarmIdRef.current === alarmId) {
         stopAlarmMedia();
@@ -238,7 +240,7 @@ export function AlarmProvider({ children }: PropsWithChildren) {
       const existing = await getAlarmById(db, alarmId);
       if (!existing) return;
 
-      await cancelAlarmNotifications(existing.notificationIds);
+      await cancelAlarmNotifications(existing.notificationIds, alarmId);
       if (playingAlarmIdRef.current === alarmId) {
         stopAlarmMedia();
       }
@@ -328,6 +330,15 @@ export function AlarmProvider({ children }: PropsWithChildren) {
         evaluateAlarms();
       }
     });
+
+    const lastResponse = Notifications.getLastNotificationResponse();
+    if (lastResponse) {
+      const data = lastResponse.notification.request.content.data as
+        | Record<string, unknown>
+        | undefined;
+      handleNotificationData(data, lastResponse.actionIdentifier);
+      Notifications.clearLastNotificationResponse();
+    }
 
     evaluateAlarms();
 

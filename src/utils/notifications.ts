@@ -4,8 +4,10 @@ import {
   AndroidNotificationVisibility,
   SchedulableTriggerInputTypes,
   cancelScheduledNotificationAsync,
+  dismissNotificationAsync,
   getExactAlarmPermissionsAsync,
   getPermissionsAsync,
+  getPresentedNotificationsAsync,
   requestExactAlarmPermissionsAsync,
   requestPermissionsAsync,
   scheduleNotificationAsync,
@@ -15,6 +17,10 @@ import {
 } from 'expo-notifications';
 import type { Alarm } from '@/types/alarm';
 import type { Todo } from '@/types/todo';
+import {
+  cancelNativeAlarmLaunch,
+  scheduleNativeAlarmLaunch,
+} from '@/utils/alarmLauncher';
 import { computeNextAlarmTimestamp, formatAlarmTimeParts } from '@/utils/alarmSchedule';
 import {
   BUNDLED_ALARM_SOUNDS,
@@ -155,9 +161,10 @@ export async function cancelTodoNotifications(
     (id): id is string => Boolean(id)
   );
   await Promise.all(
-    ids.map((id) =>
-      cancelScheduledNotificationAsync(id).catch(() => {})
-    )
+    ids.flatMap((id) => [
+      cancelScheduledNotificationAsync(id).catch(() => {}),
+      dismissNotificationAsync(id).catch(() => {}),
+    ])
   );
 }
 
@@ -264,20 +271,80 @@ export async function requestExactAlarmsAsync(): Promise<boolean> {
 }
 
 export async function cancelAlarmNotifications(
-  notificationIds: string[]
+  notificationIds: string[],
+  alarmId?: number
 ): Promise<void> {
-  if (Platform.OS === 'web' || notificationIds.length === 0) return;
-  await Promise.all(
-    notificationIds.map((id) =>
-      cancelScheduledNotificationAsync(id).catch(() => {})
-    )
-  );
+  if (alarmId !== undefined) {
+    cancelNativeAlarmLaunch(alarmId);
+  }
+  if (Platform.OS === 'web') return;
+
+  if (notificationIds.length > 0) {
+    await Promise.all(
+      notificationIds.flatMap((id) => [
+        cancelScheduledNotificationAsync(id).catch(() => {}),
+        dismissNotificationAsync(id).catch(() => {}),
+      ])
+    );
+  }
+
+  if (alarmId !== undefined) {
+    try {
+      const presented = await getPresentedNotificationsAsync();
+      const matching = presented.filter((notif) => {
+        const data = notif.request.content.data as
+          | Record<string, unknown>
+          | undefined;
+        return (
+          data?.kind === 'alarm' && Number(data.alarmId) === alarmId
+        );
+      });
+      await Promise.all(
+        matching.map((notif) =>
+          dismissNotificationAsync(notif.request.identifier).catch(() => {})
+        )
+      );
+    } catch {
+      // Ignore if getPresentedNotificationsAsync is unavailable
+    }
+  }
+}
+
+export async function cleanupStalePresentedAlarmNotifications(
+  enabledAlarms: Alarm[]
+): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const ringingIds = new Set(
+      enabledAlarms
+        .filter((a) => a.isEnabled && a.alarmState === 'ringing')
+        .map((a) => a.id)
+    );
+    const presented = await getPresentedNotificationsAsync();
+    const stale = presented.filter((notif) => {
+      const data = notif.request.content.data as
+        | Record<string, unknown>
+        | undefined;
+      if (data?.kind !== 'alarm') return false;
+      const alarmId = Number(data.alarmId);
+      return !Number.isFinite(alarmId) || !ringingIds.has(alarmId);
+    });
+    if (stale.length > 0) {
+      await Promise.all(
+        stale.map((notif) =>
+          dismissNotificationAsync(notif.request.identifier).catch(() => {})
+        )
+      );
+    }
+  } catch {
+    // Ignore
+  }
 }
 
 export async function scheduleAlarmNotifications(
   alarm: Alarm
 ): Promise<string[]> {
-  await cancelAlarmNotifications(alarm.notificationIds);
+  await cancelAlarmNotifications(alarm.notificationIds, alarm.id);
 
   if (Platform.OS === 'web' || !alarm.isEnabled) {
     return [];
@@ -310,8 +377,8 @@ export async function scheduleAlarmNotifications(
     categoryIdentifier: alarm.isCritical
       ? ALARM_CRITICAL_CATEGORY
       : ALARM_NORMAL_CATEGORY,
-    sticky: true,
-    autoDismiss: false,
+    sticky: alarm.isCritical,
+    autoDismiss: !alarm.isCritical,
     data: {
       alarmId: alarm.id,
       kind: 'alarm',
@@ -323,6 +390,16 @@ export async function scheduleAlarmNotifications(
   };
 
   const createdIds: string[] = [];
+  const nextRegularAt =
+    alarm.nextTriggerAt ??
+    computeNextAlarmTimestamp(alarm.hour, alarm.minute, alarm.repeatDays);
+  const nativeLaunchAt =
+    alarm.alarmState === 'snoozed' &&
+    alarm.snoozeUntil !== null &&
+    alarm.snoozeUntil > Date.now()
+      ? alarm.snoozeUntil
+      : nextRegularAt;
+  scheduleNativeAlarmLaunch(alarm.id, nativeLaunchAt);
 
   if (
     alarm.alarmState === 'snoozed' &&

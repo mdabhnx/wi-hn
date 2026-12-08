@@ -77,6 +77,12 @@ function makeTimeDate(hour: number, minute: number): Date {
   return d;
 }
 
+function makeDefaultNewAlarmDate(): Date {
+  const d = new Date(Date.now() + 5 * 60 * 1000);
+  d.setSeconds(0, 0);
+  return d;
+}
+
 function AlarmEditorBody({
   alarm,
   onClose,
@@ -86,11 +92,8 @@ function AlarmEditorBody({
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
 
-  const initialHour = alarm?.hour ?? 7;
-  const initialMinute = alarm?.minute ?? 0;
-
   const [timeDate, setTimeDate] = useState<Date>(() =>
-    makeTimeDate(initialHour, initialMinute)
+    alarm ? makeTimeDate(alarm.hour, alarm.minute) : makeDefaultNewAlarmDate()
   );
   const [androidPickerOpen, setAndroidPickerOpen] = useState(false);
   const [label, setLabel] = useState(alarm?.label ?? '');

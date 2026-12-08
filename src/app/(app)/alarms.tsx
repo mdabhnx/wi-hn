@@ -131,7 +131,7 @@ export default function AlarmsScreen() {
 
   const handleSaveAlarm = async (values: SaveAlarmInput) => {
     if (editingAlarm) {
-      await cancelAlarmNotifications(editingAlarm.notificationIds);
+      await cancelAlarmNotifications(editingAlarm.notificationIds, editingAlarm.id);
       const updated = await updateAlarm(db, editingAlarm.id, values);
       if (updated) {
         await syncAlarmNotifications(updated);
@@ -148,7 +148,7 @@ export default function AlarmsScreen() {
     if (Platform.OS !== 'web') {
       Haptics.selectionAsync().catch(() => {});
     }
-    await cancelAlarmNotifications(alarm.notificationIds);
+    await cancelAlarmNotifications(alarm.notificationIds, alarm.id);
     const updated = await toggleAlarmEnabled(db, alarm.id, enabled);
     if (updated && updated.isEnabled) {
       await syncAlarmNotifications(updated);
@@ -162,7 +162,7 @@ export default function AlarmsScreen() {
     const target = alarmToDelete;
     setAlarmToDelete(null);
     setEditorVisible(false);
-    await cancelAlarmNotifications(target.notificationIds);
+    await cancelAlarmNotifications(target.notificationIds, target.id);
     await deleteAlarm(db, target.id);
     await refreshAlarms();
     await loadAlarms();
