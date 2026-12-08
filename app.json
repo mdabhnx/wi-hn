@@ -13,6 +13,9 @@
     "android": {
       "package": "com.wihn.wihnnotes",
       "versionCode": 1,
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#0D9488",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -57,7 +60,11 @@
           "defaultChannel": "todo-reminders",
           "sounds": [
             "./assets/sounds/reminder.wav",
-            "./assets/sounds/alarm.wav"
+            "./assets/sounds/alarm.wav",
+            "./assets/sounds/alarm_chime.wav",
+            "./assets/sounds/alarm_radar.wav",
+            "./assets/sounds/alarm_siren.wav",
+            "./assets/sounds/alarm_zen.wav"
           ]
         }
       ],

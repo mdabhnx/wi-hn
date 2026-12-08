@@ -50,7 +50,7 @@ const WELCOME_BLOCKS: NoteBlock[] = [
 ];
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
-  const DATABASE_VERSION = 3;
+  const DATABASE_VERSION = 4;
 
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
@@ -270,6 +270,39 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
       'settings_updated_at',
       '0'
     );
+  }
+
+  if (currentDbVersion < 4) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS alarms (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT NOT NULL DEFAULT '',
+        hour INTEGER NOT NULL,
+        minute INTEGER NOT NULL,
+        repeat_days_json TEXT NOT NULL DEFAULT '[]',
+        is_enabled INTEGER NOT NULL DEFAULT 1,
+        is_critical INTEGER NOT NULL DEFAULT 0,
+        puzzle_type TEXT NOT NULL DEFAULT 'math',
+        puzzle_difficulty TEXT NOT NULL DEFAULT 'medium',
+        critical_snooze TEXT NOT NULL DEFAULT 'none',
+        sound_id TEXT NOT NULL DEFAULT 'classic',
+        custom_sound_uri TEXT,
+        custom_sound_name TEXT,
+        vibrate INTEGER NOT NULL DEFAULT 1,
+        gradual_volume INTEGER NOT NULL DEFAULT 1,
+        snooze_minutes INTEGER NOT NULL DEFAULT 5,
+        next_trigger_at INTEGER,
+        alarm_state TEXT NOT NULL DEFAULT 'scheduled',
+        snooze_until INTEGER,
+        snooze_count INTEGER NOT NULL DEFAULT 0,
+        notification_ids_json TEXT NOT NULL DEFAULT '[]',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_alarms_enabled_next
+        ON alarms (is_enabled DESC, hour ASC, minute ASC);
+    `);
   }
 
   if (currentDbVersion < DATABASE_VERSION) {

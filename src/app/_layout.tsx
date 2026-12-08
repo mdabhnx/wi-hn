@@ -35,6 +35,7 @@ import {
   Livvic_700Bold_Italic,
 } from '@expo-google-fonts/livvic';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { AlarmProvider } from '@/context/AlarmContext';
 import { ReminderAlarmProvider } from '@/context/ReminderAlarmContext';
 import { SyncProvider } from '@/context/SyncContext';
 import { ThemeProvider, useTheme } from '@/context/ThemeContext';
@@ -126,11 +127,13 @@ export default function RootLayout() {
     >
       <ThemeProvider>
         <AuthProvider>
-          <ReminderAlarmProvider>
-            <SyncProvider>
-              <RootNavigator />
-            </SyncProvider>
-          </ReminderAlarmProvider>
+          <AlarmProvider>
+            <ReminderAlarmProvider>
+              <SyncProvider>
+                <RootNavigator />
+              </SyncProvider>
+            </ReminderAlarmProvider>
+          </AlarmProvider>
         </AuthProvider>
       </ThemeProvider>
     </SQLiteProvider>

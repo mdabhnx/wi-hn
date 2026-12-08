@@ -14,12 +14,14 @@ import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '@/context/AuthContext';
+import { useAlarms } from '@/context/AlarmContext';
 import { useReminderAlarm } from '@/context/ReminderAlarmContext';
 import { useSync } from '@/context/SyncContext';
 import { useTheme } from '@/context/ThemeContext';
+import { getEnabledAlarmsCount } from '@/db/alarmsRepo';
 import { createNote } from '@/db/notesRepo';
 import { getTodoCounts } from '@/db/todosRepo';
-import { emitOpenNewTodo } from '@/utils/dockActions';
+import { emitOpenNewAlarm, emitOpenNewTodo } from '@/utils/dockActions';
 
 interface DockTileProps {
   label: string;
@@ -92,20 +94,28 @@ export function MacDockBar() {
   const { lockApp } = useAuth();
   const { colors, isDark, defaultFontFamily, defaultFontSize } = useTheme();
   const { todosVersion } = useReminderAlarm();
+  const { alarmsVersion } = useAlarms();
   const { syncVersion } = useSync();
 
   const [reminderBadge, setReminderBadge] = useState(0);
+  const [alarmBadge, setAlarmBadge] = useState(0);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
 
   const isVisible =
-    pathname === '/' || pathname === '/todos' || pathname === '/settings';
+    pathname === '/' ||
+    pathname === '/todos' ||
+    pathname === '/alarms' ||
+    pathname === '/settings';
 
   useEffect(() => {
     if (!isVisible) return;
     getTodoCounts(db)
       .then((counts) => setReminderBadge(counts.withReminders))
       .catch(() => {});
-  }, [db, isVisible, pathname, todosVersion, syncVersion]);
+    getEnabledAlarmsCount(db)
+      .then(setAlarmBadge)
+      .catch(() => {});
+  }, [alarmsVersion, db, isVisible, pathname, todosVersion, syncVersion]);
 
   if (!isVisible) {
     return null;
@@ -117,7 +127,7 @@ export function MacDockBar() {
     }
   };
 
-  const handleNavigate = (target: '/' | '/todos' | '/settings') => {
+  const handleNavigate = (target: '/' | '/todos' | '/alarms' | '/settings') => {
     hapticTap();
     if (pathname !== target) {
       router.navigate(target);
@@ -148,10 +158,25 @@ export function MacDockBar() {
     }
   };
 
+  const handleCreateAlarm = () => {
+    setQuickMenuOpen(false);
+    hapticTap();
+    if (pathname !== '/alarms') {
+      router.navigate('/alarms');
+      setTimeout(() => emitOpenNewAlarm(), 80);
+    } else {
+      emitOpenNewAlarm();
+    }
+  };
+
   const handlePlusPress = () => {
     hapticTap();
     if (pathname === '/todos') {
       emitOpenNewTodo();
+      return;
+    }
+    if (pathname === '/alarms') {
+      emitOpenNewAlarm();
       return;
     }
     setQuickMenuOpen(true);
@@ -177,6 +202,14 @@ export function MacDockBar() {
         onPress={() => handleNavigate('/todos')}
       />
       <DockTile
+        label="Alarms"
+        icon="alarm"
+        tileBg="#F59E0B"
+        active={pathname === '/alarms'}
+        badgeCount={alarmBadge}
+        onPress={() => handleNavigate('/alarms')}
+      />
+      <DockTile
         label="Settings"
         icon="settings-sharp"
         tileBg="#475569"
@@ -187,7 +220,13 @@ export function MacDockBar() {
       <View style={styles.divider} />
 
       <DockTile
-        label={pathname === '/todos' ? 'New Todo' : 'Quick Create'}
+        label={
+          pathname === '/todos'
+            ? 'New Todo'
+            : pathname === '/alarms'
+              ? 'New Alarm'
+              : 'Quick Create'
+        }
         icon="add"
         tileBg="#0D9488"
         onPress={handlePlusPress}
@@ -276,6 +315,42 @@ export function MacDockBar() {
             <Text style={[styles.sheetTitle, { color: colors.text }]}>
               Create New
             </Text>
+
+            <Pressable
+              onPress={handleCreateAlarm}
+              style={({ pressed }) => [
+                styles.sheetOption,
+                {
+                  backgroundColor: colors.surfaceSecondary,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <View
+                style={[styles.sheetIconTile, { backgroundColor: '#F59E0B' }]}
+              >
+                <Ionicons name="alarm" size={22} color="#FFFFFF" />
+              </View>
+              <View style={styles.sheetOptionText}>
+                <Text style={[styles.sheetOptionTitle, { color: colors.text }]}>
+                  New Alarm
+                </Text>
+                <Text
+                  style={[
+                    styles.sheetOptionSub,
+                    { color: colors.textSecondary },
+                  ]}
+                >
+                  Recurring or critical puzzle alarm with custom sound
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={colors.textMuted}
+              />
+            </Pressable>
 
             <Pressable
               onPress={handleCreateTodo}
@@ -385,7 +460,7 @@ const styles = StyleSheet.create({
   dockInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   tileWrap: {
     alignItems: 'center',

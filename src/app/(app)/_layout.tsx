@@ -18,6 +18,7 @@ export default function AppGroupLayout() {
       >
         <Stack.Screen name="index" />
         <Stack.Screen name="todos" />
+        <Stack.Screen name="alarms" />
         <Stack.Screen name="settings" />
         <Stack.Screen
           name="note/[id]"
