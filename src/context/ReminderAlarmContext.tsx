@@ -8,7 +8,7 @@ import React, {
   useState,
   type PropsWithChildren,
 } from 'react';
-import { AppState, Platform, Vibration } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform, Vibration } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
@@ -28,6 +28,11 @@ import {
   setTodoNotificationIds,
 } from '@/db/todosRepo';
 import type { Todo } from '@/types/todo';
+import {
+  clearNativeAlarmWindowFlags,
+  startNativeAlarmSound,
+  stopNativeAlarmSound,
+} from '@/utils/alarmLauncher';
 import {
   cancelTodoNotifications,
   configureNotificationHandler,
@@ -87,6 +92,7 @@ export function ReminderAlarmProvider({ children }: PropsWithChildren) {
 
   const stopAlarmMedia = useCallback(() => {
     isPlayingAlarmForIdRef.current = null;
+    stopNativeAlarmSound();
     if (Platform.OS !== 'web') {
       Vibration.cancel();
     }
@@ -135,12 +141,21 @@ export function ReminderAlarmProvider({ children }: PropsWithChildren) {
       stopAlarmMedia();
       isPlayingAlarmForIdRef.current = todoId;
 
-      if (Platform.OS !== 'web') {
-        Vibration.vibrate([0, 500, 350, 500], true);
-      }
-
       try {
         const prefs = await getReminderPreferences(db);
+        const handledNatively = startNativeAlarmSound({
+          id: todoId,
+          kind: 'todo',
+          soundFile: prefs.alarmSoundEnabled ? 'alarm.wav' : 'vibrate_only',
+          vibrate: true,
+        });
+        if (handledNatively) {
+          return;
+        }
+
+        if (Platform.OS !== 'web') {
+          Vibration.vibrate([0, 500, 350, 500], true);
+        }
         if (!prefs.alarmSoundEnabled) return;
 
         await setAudioModeAsync({
@@ -224,13 +239,15 @@ export function ReminderAlarmProvider({ children }: PropsWithChildren) {
       if (existing) {
         await cancelTodoNotifications(
           existing.reminderNotificationId,
-          existing.alarmNotificationId
+          existing.alarmNotificationId,
+          existing.id
         );
       }
       chimePlayedForIdRef.current.delete(todoId);
       if (isPlayingAlarmForIdRef.current === todoId) {
         stopAlarmMedia();
       }
+      clearNativeAlarmWindowFlags();
       const updated = await acknowledgeTodoReminder(db, todoId, markDone);
       if (updated && updated.reminderState === 'scheduled') {
         await syncTodoNotifications(updated);
@@ -257,13 +274,15 @@ export function ReminderAlarmProvider({ children }: PropsWithChildren) {
       if (existing) {
         await cancelTodoNotifications(
           existing.reminderNotificationId,
-          existing.alarmNotificationId
+          existing.alarmNotificationId,
+          existing.id
         );
       }
       chimePlayedForIdRef.current.delete(todoId);
       if (isPlayingAlarmForIdRef.current === todoId) {
         stopAlarmMedia();
       }
+      clearNativeAlarmWindowFlags();
       const updated = await extendTodoReminderDb(db, todoId, nextReminderAt);
       if (updated) {
         await syncTodoNotifications(updated);
@@ -339,15 +358,32 @@ export function ReminderAlarmProvider({ children }: PropsWithChildren) {
       }
     });
 
+    const nativeTodoAlarmSub = DeviceEventEmitter.addListener(
+      'wihnAlarmTriggered',
+      async (event: { alarmId?: number; kind?: string } | undefined) => {
+        if (event?.kind !== 'todo') return;
+        const todoId = Number(event.alarmId);
+        if (!Number.isFinite(todoId)) return;
+        const todo = await getTodoById(db, todoId);
+        if (!todo || todo.isCompleted) return;
+        await markTodoAlarming(db, todoId);
+        await evaluatePendingReminders();
+        bumpTodosVersion();
+      }
+    );
+
     evaluatePendingReminders();
 
     return () => {
       responseSub.remove();
       appStateSub.remove();
+      nativeTodoAlarmSub.remove();
       stopAlarmMedia();
     };
   }, [
     acknowledgeTodo,
+    bumpTodosVersion,
+    db,
     evaluatePendingReminders,
     extendTodoReminder,
     stopAlarmMedia,

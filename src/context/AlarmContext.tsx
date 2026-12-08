@@ -8,7 +8,7 @@ import React, {
   useState,
   type PropsWithChildren,
 } from 'react';
-import { AppState, Platform, Vibration } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform, Vibration } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
   createAudioPlayer,
@@ -28,7 +28,15 @@ import {
   snoozeAlarmDb,
 } from '@/db/alarmsRepo';
 import type { Alarm } from '@/types/alarm';
-import { getAlarmAudioSource } from '@/utils/alarmSounds';
+import {
+  clearNativeAlarmWindowFlags,
+  startNativeAlarmSound,
+  stopNativeAlarmSound,
+} from '@/utils/alarmLauncher';
+import {
+  getAlarmAudioSource,
+  getAlarmNotificationChannelConfig,
+} from '@/utils/alarmSounds';
 import {
   ALARM_ACTION_DISMISS,
   ALARM_ACTION_SNOOZE,
@@ -78,6 +86,7 @@ export function AlarmProvider({ children }: PropsWithChildren) {
 
   const stopAlarmMedia = useCallback(() => {
     playingAlarmIdRef.current = null;
+    stopNativeAlarmSound();
     if (fadeTimerRef.current) {
       clearInterval(fadeTimerRef.current);
       fadeTimerRef.current = null;
@@ -101,6 +110,19 @@ export function AlarmProvider({ children }: PropsWithChildren) {
       if (playingAlarmIdRef.current === alarm.id) return;
       stopAlarmMedia();
       playingAlarmIdRef.current = alarm.id;
+
+      const { soundFile } = getAlarmNotificationChannelConfig(alarm.soundId);
+      const handledNatively = startNativeAlarmSound({
+        id: alarm.id,
+        kind: 'alarm',
+        soundFile: alarm.soundId === 'vibrate_only' ? 'vibrate_only' : soundFile,
+        customUri: alarm.soundId === 'custom' ? alarm.customSoundUri : null,
+        gradualVolume: alarm.gradualVolume,
+        vibrate: alarm.vibrate,
+      });
+      if (handledNatively) {
+        return;
+      }
 
       if (alarm.vibrate && Platform.OS !== 'web') {
         Vibration.vibrate([0, 550, 300, 550], true);
@@ -215,6 +237,7 @@ export function AlarmProvider({ children }: PropsWithChildren) {
       if (playingAlarmIdRef.current === alarmId) {
         stopAlarmMedia();
       }
+      clearNativeAlarmWindowFlags();
       const updated = await dismissAlarmDb(db, alarmId);
       if (updated) {
         if (updated.isEnabled) {
@@ -244,6 +267,7 @@ export function AlarmProvider({ children }: PropsWithChildren) {
       if (playingAlarmIdRef.current === alarmId) {
         stopAlarmMedia();
       }
+      clearNativeAlarmWindowFlags();
 
       const nextSnoozeUntil = Date.now() + existing.snoozeMinutes * 60 * 1000;
       const updated = await snoozeAlarmDb(db, alarmId, nextSnoozeUntil);
@@ -331,6 +355,20 @@ export function AlarmProvider({ children }: PropsWithChildren) {
       }
     });
 
+    const nativeAlarmSub = DeviceEventEmitter.addListener(
+      'wihnAlarmTriggered',
+      async (event: { alarmId?: number; kind?: string } | undefined) => {
+        if (event?.kind !== 'alarm') return;
+        const alarmId = Number(event.alarmId);
+        if (!Number.isFinite(alarmId)) return;
+        const alarm = await getAlarmById(db, alarmId);
+        if (!alarm || !alarm.isEnabled) return;
+        await markAlarmRinging(db, alarmId);
+        await evaluateAlarms();
+        bumpAlarmsVersion();
+      }
+    );
+
     const lastResponse = Notifications.getLastNotificationResponse();
     if (lastResponse) {
       const data = lastResponse.notification.request.content.data as
@@ -346,6 +384,7 @@ export function AlarmProvider({ children }: PropsWithChildren) {
       receivedSub.remove();
       responseSub.remove();
       appStateSub.remove();
+      nativeAlarmSub.remove();
       stopAlarmMedia();
     };
   }, [

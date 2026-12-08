@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 import {
+  AndroidAudioContentType,
+  AndroidAudioUsage,
   AndroidImportance,
   AndroidNotificationVisibility,
   SchedulableTriggerInputTypes,
@@ -19,6 +21,7 @@ import type { Alarm } from '@/types/alarm';
 import type { Todo } from '@/types/todo';
 import {
   cancelNativeAlarmLaunch,
+  isNativeAlarmLauncherAvailable,
   scheduleNativeAlarmLaunch,
 } from '@/utils/alarmLauncher';
 import { computeNextAlarmTimestamp, formatAlarmTimeParts } from '@/utils/alarmSchedule';
@@ -28,7 +31,7 @@ import {
 } from '@/utils/alarmSounds';
 
 export const REMINDER_CHANNEL_ID = 'todo-reminders';
-export const ALARM_CHANNEL_ID = 'todo-alarms';
+export const ALARM_CHANNEL_ID = 'todo-alarms-v2';
 export const TODO_NOTIFICATION_CATEGORY = 'todo_reminder_actions';
 export const ALARM_NORMAL_CATEGORY = 'alarm_clock_normal';
 export const ALARM_CRITICAL_CATEGORY = 'alarm_clock_critical';
@@ -76,6 +79,10 @@ export async function initializeNotificationsAsync(): Promise<boolean> {
       name: 'Todo Alarms (Unacknowledged)',
       importance: AndroidImportance.MAX,
       sound: 'alarm.wav',
+      audioAttributes: {
+        usage: AndroidAudioUsage.ALARM,
+        contentType: AndroidAudioContentType.SONIFICATION,
+      },
       vibrationPattern: [0, 450, 200, 450, 200, 450],
       lightColor: '#DC2626',
       enableVibrate: true,
@@ -88,6 +95,10 @@ export async function initializeNotificationsAsync(): Promise<boolean> {
         name: soundMeta.androidChannelName,
         importance: AndroidImportance.MAX,
         sound: soundMeta.notificationSoundFile,
+        audioAttributes: {
+          usage: AndroidAudioUsage.ALARM,
+          contentType: AndroidAudioContentType.SONIFICATION,
+        },
         vibrationPattern: [0, 500, 250, 500, 250, 500],
         lightColor: '#0D9488',
         enableVibrate: true,
@@ -153,8 +164,12 @@ export async function initializeNotificationsAsync(): Promise<boolean> {
 
 export async function cancelTodoNotifications(
   reminderNotificationId?: string | null,
-  alarmNotificationId?: string | null
+  alarmNotificationId?: string | null,
+  todoId?: number
 ): Promise<void> {
+  if (todoId !== undefined) {
+    cancelNativeAlarmLaunch(todoId, 'todo');
+  }
   if (Platform.OS === 'web') return;
 
   const ids = [reminderNotificationId, alarmNotificationId].filter(
@@ -174,7 +189,8 @@ export async function scheduleTodoNotifications(todo: Todo): Promise<{
 }> {
   await cancelTodoNotifications(
     todo.reminderNotificationId,
-    todo.alarmNotificationId
+    todo.alarmNotificationId,
+    todo.id
   );
 
   if (
@@ -222,23 +238,36 @@ export async function scheduleTodoNotifications(todo: Todo): Promise<{
     (todo.reminderState === 'scheduled' || todo.reminderState === 'reminding') &&
     escalationAt > now
   ) {
-    alarmNotificationId = await scheduleNotificationAsync({
-      content: {
-        title: `ALARM: ${todo.title}`,
-        body: 'Unacknowledged todo reminder! Open WI@HN to acknowledge or extend.',
-        sound: 'alarm.wav',
-        categoryIdentifier: TODO_NOTIFICATION_CATEGORY,
-        sticky: true,
-        autoDismiss: false,
-        data: { todoId: todo.id, stage: 'alarm' },
-        ...(Platform.OS === 'ios' ? { interruptionLevel: 'timeSensitive' } : {}),
-      },
-      trigger: {
-        type: SchedulableTriggerInputTypes.DATE,
-        date: new Date(escalationAt),
-        ...(Platform.OS === 'android' ? { channelId: ALARM_CHANNEL_ID } : {}),
-      },
-    }).catch(() => null);
+    const scheduledNative = scheduleNativeAlarmLaunch({
+      id: todo.id,
+      triggerAtMs: escalationAt,
+      kind: 'todo',
+      title: `ALARM: ${todo.title}`,
+      body: 'Unacknowledged todo reminder! Open WI@HN to acknowledge or extend.',
+      soundFile: 'alarm.wav',
+      vibrate: true,
+    });
+
+    if (!scheduledNative) {
+      alarmNotificationId = await scheduleNotificationAsync({
+        content: {
+          title: `ALARM: ${todo.title}`,
+          body: 'Unacknowledged todo reminder! Open WI@HN to acknowledge or extend.',
+          sound: 'alarm.wav',
+          categoryIdentifier: TODO_NOTIFICATION_CATEGORY,
+          sticky: true,
+          autoDismiss: false,
+          data: { todoId: todo.id, stage: 'alarm' },
+          ...(Platform.OS === 'ios' ? { interruptionLevel: 'timeSensitive' } : {}),
+        },
+        trigger: {
+          type: SchedulableTriggerInputTypes.DATE,
+          date: new Date(escalationAt),
+          delivery: 'alarmClock',
+          ...(Platform.OS === 'android' ? { channelId: ALARM_CHANNEL_ID } : {}),
+        },
+      }).catch(() => null);
+    }
   }
 
   return { reminderNotificationId, alarmNotificationId };
@@ -275,7 +304,7 @@ export async function cancelAlarmNotifications(
   alarmId?: number
 ): Promise<void> {
   if (alarmId !== undefined) {
-    cancelNativeAlarmLaunch(alarmId);
+    cancelNativeAlarmLaunch(alarmId, 'alarm');
   }
   if (Platform.OS === 'web') return;
 
@@ -399,7 +428,21 @@ export async function scheduleAlarmNotifications(
     alarm.snoozeUntil > Date.now()
       ? alarm.snoozeUntil
       : nextRegularAt;
-  scheduleNativeAlarmLaunch(alarm.id, nativeLaunchAt);
+  const scheduledNative = scheduleNativeAlarmLaunch({
+    id: alarm.id,
+    triggerAtMs: nativeLaunchAt,
+    kind: 'alarm',
+    title,
+    body,
+    soundFile: alarm.soundId === 'vibrate_only' ? 'vibrate_only' : soundFile,
+    customUri: alarm.soundId === 'custom' ? alarm.customSoundUri : null,
+    gradualVolume: alarm.gradualVolume,
+    vibrate: alarm.vibrate,
+  });
+
+  if (scheduledNative && isNativeAlarmLauncherAvailable()) {
+    return createdIds;
+  }
 
   if (
     alarm.alarmState === 'snoozed' &&
